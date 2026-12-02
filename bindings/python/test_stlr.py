@@ -46,7 +46,8 @@ VTT = b"WEBVTT\n\n00:00.000 --> 00:02.000\nHello\n"
 
 
 def main():
-    data = write_stlr(TIMELINE, [(1, b"png ", b"PNG-ONE"), (2, b"jpg ", b"JPG-TWO"), (3, b"trak", b"M4A"), (4, b"trak", VTT)])
+    quad = (Path(__file__).resolve().parents[2] / "crates/stlr-decode/tests/data/quad.webp").read_bytes()  # real 16x16
+    data = write_stlr(TIMELINE, [(1, b"webp", quad), (2, b"jpg ", b"JPG-TWO"), (3, b"trak", b"M4A"), (4, b"trak", VTT)])
     with stlr.Decoder(data=data) as d:
         assert d.info["canvas"] == (640, 360) and d.info["frame_count"] == 60 and d.info["version"] == 2, d.info
         assert d.timeline["meta"]["title"] == "binding test"
@@ -64,6 +65,18 @@ def main():
         assert d.next_change(0.2) == 1.0 and d.next_change(1.5) == 3.0
         runs = d.runs()
         assert sum(c for _, c in runs) == 60 and runs[:2] == [(0, 10), (10, 20)], runs[:3]
+
+        rgba = d.render(0.5)
+        assert len(rgba) == 640 * 360 * 4
+        px = lambda x, y: rgba[(y * 640 + x) * 4:(y * 640 + x) * 4 + 4]  # noqa: E731
+        assert px(21, 30) == bytes([232, 69, 60, 255]), "rect outline drawn"
+        assert px(30, 30)[:3] == bytes([220, 40, 40]) and px(600, 340)[:3] == bytes([240, 220, 40]), "picture scaled"
+        try:
+            d.render(4.0)
+        except stlr.StlrError as e:
+            assert e.code == 3 and "picture 2" in str(e), e   # "JPG-TWO" is not a real JPEG
+        else:
+            raise AssertionError("fake picture decoded")
 
         try:
             d.picture(3)
@@ -85,7 +98,7 @@ def main():
         assert e.code == 5, e.code
     else:
         raise AssertionError("unknown feature accepted")
-    print("OK  python binding: info, timeline, pictures, tracks byte-for-byte, draw lists, fades, next_change, runs, errors")
+    print("OK  python binding: info, timeline, pictures, tracks byte-for-byte, draw lists, fades, next_change, runs, render, errors")
 
 
 if __name__ == "__main__":

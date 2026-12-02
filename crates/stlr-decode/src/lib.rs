@@ -5,6 +5,8 @@
 //! * **L2** — [`Decoder::frame_at`] returns what to draw at a time (SPEC 3.3), [`Decoder::next_change`] when that
 //!   changes, [`Decoder::runs`] the whole video as runs of identical frames.
 //!
+//! * **L3** — [`Renderer`] (feature `render`, on by default): finished RGB frames.
+//!
 //! Audio, subtitles and attachments are never decoded here: hosts pass the track bytes to their own decoders.
 
 #![forbid(unsafe_code)]
@@ -14,6 +16,11 @@ use stlr_format::{
 };
 
 pub use stlr_format;
+
+#[cfg(feature = "render")]
+mod render;
+#[cfg(feature = "render")]
+pub use render::{decode_picture, Picture, Renderer, Rgb, MAX_PICTURE_BYTES, MAX_PICTURE_SIDE};
 
 /// Timeline features this decoder can draw.
 pub const SUPPORTED: &[&str] = &["anim"];
@@ -28,6 +35,8 @@ pub enum Error {
     Unsupported(Vec<String>),
     /// The entry exists but is not a picture / not a track.
     WrongKind(u32),
+    /// A picture could not be decoded (id, reason).
+    Picture(u32, String),
 }
 
 impl std::fmt::Display for Error {
@@ -36,6 +45,7 @@ impl std::fmt::Display for Error {
             Error::Format(e) => e.fmt(f),
             Error::Unsupported(v) => write!(f, "file needs decoder features {v:?}; update the player"),
             Error::WrongKind(id) => write!(f, "entry {id} has the wrong kind for this call"),
+            Error::Picture(id, e) => write!(f, "picture {id} cannot be decoded: {e}"),
         }
     }
 }

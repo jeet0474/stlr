@@ -11,7 +11,7 @@ use std::io::Cursor;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use stlr_decode::stlr_format::{self, Error as FormatError, Source};
-use stlr_decode::{Base, Decoder, Draw, Error, Run};
+use stlr_decode::{Base, Decoder, Draw, Error, Renderer, Run};
 
 pub const STLR_OK: c_int = 0;
 pub const STLR_ERR_ARGUMENT: c_int = 1;
@@ -60,6 +60,7 @@ impl Source for Src {
 /// Opaque handle (`stlr_decoder` in C).
 pub struct StlrDecoder {
     dec: RefCell<Decoder<Src>>,
+    renderer: RefCell<Renderer>,
     json: CString,
     tracks: Vec<[CString; 5]>,
     runs: OnceCell<Vec<Run>>,
@@ -161,6 +162,7 @@ fn open(src: Src, err: *mut c_int) -> *mut StlrDecoder {
             .collect();
         Ok(StlrDecoder {
             dec: RefCell::new(dec),
+            renderer: RefCell::new(Renderer::new()),
             json,
             tracks,
             runs: OnceCell::new(),
@@ -449,5 +451,32 @@ pub unsafe extern "C" fn stlr_runs(d: *const StlrDecoder, runs: *mut StlrRun, ca
             };
         }
         STLR_OK
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn stlr_render(d: *mut StlrDecoder, t: f64, rgba: *mut u8, stride: usize) -> c_int {
+    let Some(d) = d.as_ref() else { return STLR_ERR_ARGUMENT };
+    if rgba.is_null() || !t.is_finite() {
+        return STLR_ERR_ARGUMENT;
+    }
+    guard(|| {
+        let mut dec = d.dec.borrow_mut();
+        let [w, h] = dec.timeline().visual.canvas;
+        if stride < w as usize * 4 {
+            return STLR_ERR_ARGUMENT;
+        }
+        match d.renderer.borrow_mut().render(&mut dec, t) {
+            Ok(img) => {
+                for (y, row) in img.pixels.chunks_exact(w as usize * 3).take(h as usize).enumerate() {
+                    let out = std::slice::from_raw_parts_mut(rgba.add(y * stride), w as usize * 4);
+                    for (o, i) in out.chunks_exact_mut(4).zip(row.chunks_exact(3)) {
+                        o.copy_from_slice(&[i[0], i[1], i[2], 255]);
+                    }
+                }
+                STLR_OK
+            }
+            Err(e) => d.fail(&e),
+        }
     })
 }

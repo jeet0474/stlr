@@ -27,7 +27,7 @@ crates/
   stlr-jni      Android library (AAR) with a Kotlin API, minSdk 23
   stlr-wasm     browsers and Node
   stlr-py       Python package (decode + encode); today: bindings/python, a ctypes wrapper over stlr-capi
-  stlr-cli      `stlr build | info | verify | to-mp4 | extract`
+  stlr-cli      `stlr info | frame | to-mp4` today; `build` arrives with the encoder
 integrations/   thin plugins for existing players (after the core is done)
 conformance/    test files + expected results for any implementation
 ```
@@ -42,7 +42,7 @@ Hosts use as much as they need. Each level builds on the one before.
 |---|---|---|
 | **L1 Demux** | open; timeline; picture bytes by id; tracks (bytes + mime + start) | Hosts with their own image/audio decoders: Android, browsers, Apple platforms |
 | **L2 Draw list** | `frame_at(t)` → ordered draw commands; `next_change(t)` → time the frame next changes | Hosts that draw with GPU or canvas; redraw only on change |
-| **L3 Pixels** | `render(t, rgba_buffer)` with built-in pure-Rust JPEG/PNG/WebP decoders and a picture cache | ffmpeg, VLC, GStreamer, thumbnailers, servers |
+| **L3 Pixels** | `Renderer::render(t)` with pure-Rust JPEG/PNG/WebP decoders (jpeg-decoder, png, image-webp), a PIL-compatible resampler and a picture cache with a byte budget | ffmpeg, VLC, GStreamer, thumbnailers, servers |
 
 A frame is a **base** (the background colour, or "draw the frame at time `at` first" during a cross-fade, SPEC 3.3)
 plus draw commands, bottom first:
@@ -81,6 +81,7 @@ The header is [`crates/stlr-capi/include/stlr.h`](../crates/stlr-capi/include/st
 | `stlr_frame_at` | L2 | Base + draw commands at a time |
 | `stlr_next_change` | L2 | When the frame changes next |
 | `stlr_runs` | L2 | Runs of identical frames |
+| `stlr_render` | L3 | The finished frame as RGBA |
 | `stlr_close`, `stlr_last_error`, `stlr_error_string` | | Cleanup and messages |
 
 Opaque handles, plain structs, explicit error codes: stable across releases (semantic versioning).

@@ -7,8 +7,17 @@ license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 
+[features]
+default = ["render"]
+# L3: decode pictures and draw finished frames (pure Rust). Off = L1 + L2 only, smallest build.
+render = ["dep:jpeg-decoder", "dep:png", "dep:image-webp"]
+
 [dependencies]
 stlr-format = { path = "../stlr-format" }
+jpeg-decoder = { workspace = true, optional = true }
+png = { workspace = true, optional = true }
+image-webp = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json.workspace = true
+png.workspace = true

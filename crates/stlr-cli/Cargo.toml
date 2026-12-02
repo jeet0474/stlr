@@ -1,0 +1,16 @@
+[package]
+name = "stlr-cli"
+description = "stlr command-line tool: info, frame, to-mp4"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "stlr"
+path = "src/main.rs"
+
+[dependencies]
+stlr-decode = { path = "../stlr-decode" }
+png.workspace = true

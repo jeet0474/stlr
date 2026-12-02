@@ -111,6 +111,10 @@ int stlr_next_change(const stlr_decoder *d, double t, double *next);
 /* Runs of identical frames. Writes up to cap runs; *count receives the total number. */
 int stlr_runs(const stlr_decoder *d, stlr_run *runs, size_t cap, size_t *count);
 
+/* L3: draw the finished frame at time t as RGBA (alpha 255), canvas_h rows of stride bytes (stride >= canvas_w * 4).
+ * Decoded pictures are cached inside the decoder. */
+int stlr_render(stlr_decoder *d, double t, uint8_t *rgba, size_t stride);
+
 #ifdef __cplusplus
 }
 #endif

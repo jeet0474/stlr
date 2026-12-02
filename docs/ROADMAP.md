@@ -7,7 +7,7 @@ The Python prototype (kept outside this repository) is the test oracle until the
 | 0 | Spec (`SPEC.md`), architecture, roadmap | Spec reviewed | **done** (draft) |
 | 1 | `stlr-format`: container read/write, timeline types, validation | Round-trips prototype files; rejects every damaged file the prototype rejects | **done** |
 | 2 | `stlr-decode` L1 + L2, `stlr-capi`, `stlr-py` | Prototype tests pass against the Rust core; draw lists and frame runs match | **done** |
-| 3 | `stlr-decode` L3 (pure-Rust JPEG/PNG/WebP), `stlr to-mp4` | Frames match the prototype at 45 dB PSNR or better | |
+| 3 | `stlr-decode` L3 (pure-Rust JPEG/PNG/WebP), `stlr to-mp4` | Frames match the prototype at 45 dB PSNR or better | **done** |
 | 4 | `stlr-encode`, project JSON, `stlr build` | Same pictures stored as the prototype; benchmark sizes reproduce | |
 | 5 | `stlr-wasm`, web player switched to it | Web player test suite passes | |
 | 6 | `stlr-jni` (Android, API 23), `conformance/`, fuzzing in CI | Plays on an Android 6 emulator; fuzzers run clean | |
@@ -50,3 +50,18 @@ The Python prototype (kept outside this repository) is the test oracle until the
   it back through C), C smoke test (see the comment in `tests/c/smoke.c`).
 - Prototype cross-check (outside the repository): all 26 prototype files give identical frame runs (40,665 runs,
   190,484 frames) and identical draw lists at every run.
+
+## Phase 3 notes
+
+- `stlr-decode` feature `render` (on by default): `Renderer` decodes pictures (jpeg-decoder, png, image-webp; sizes
+  checked before decoding), resamples like PIL (Lanczos when shrinking, bicubic when enlarging 2x or more, fractional
+  source windows, premultiplied alpha) and composites per SPEC 3.3. Static resized pictures and the cross-fade base are
+  cached within a byte budget.
+- `stlr_render` in the C interface, `Decoder.render()` in Python.
+- `stlr-cli`: `info`, `frame` (PNG), `to-mp4` (frames drawn on all cores and piped to ffmpeg; audio copied unchanged;
+  subtitle tracks and prototype captions become MP4 text tracks with ISO 639-2 languages).
+- Tests: 7 renderer tests (every picture kind, size limits, rects, exact paste, fades over the previous scene, crops,
+  downscaling identical to PIL, alpha), Python render checks.
+- Prototype cross-check (outside the repository): frames from all 26 prototype files, worst 54.7 dB, median 65 dB;
+  slides, screenshots and cards are pixel-identical. MP4 export: audio byte-identical to the stored track; a 3.3-minute
+  animated 1080p explainer exports in 71 s on 16 threads (5,937 distinct frames).

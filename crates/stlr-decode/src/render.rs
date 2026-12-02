@@ -1,0 +1,475 @@
+//! L3: finished RGB frames. Pure-Rust JPEG/PNG/WebP decoding, a PIL-compatible resampler (Lanczos when shrinking,
+//! bicubic when enlarging 2x or more, fractional source windows) and the compositing rules of SPEC 3.3.
+
+use std::collections::HashMap;
+use std::io::Cursor;
+use std::sync::Arc;
+
+use stlr_format::{Kind, Layer, Source};
+
+use crate::{Base, Decoder, Draw, Error, Result};
+
+/// Largest picture side accepted (SPEC 1.5).
+pub const MAX_PICTURE_SIDE: u32 = 16384;
+/// Largest decoded picture accepted, in RGBA bytes (SPEC 1.5).
+pub const MAX_PICTURE_BYTES: u64 = 64 << 20;
+
+/// A decoded picture: 3 (RGB) or 4 (RGBA, straight alpha) bytes per pixel, rows top to bottom.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Picture {
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// 3 or 4.
+    pub channels: u8,
+    /// Pixel bytes.
+    pub pixels: Vec<u8>,
+}
+
+fn check(w: u32, h: u32) -> std::result::Result<(), String> {
+    if w == 0
+        || h == 0
+        || w > MAX_PICTURE_SIDE
+        || h > MAX_PICTURE_SIDE
+        || u64::from(w) * u64::from(h) * 4 > MAX_PICTURE_BYTES
+    {
+        return Err(format!("picture size {w}x{h} out of range"));
+    }
+    Ok(())
+}
+
+fn gray_to_rgb(px: &[u8], alpha: bool) -> Vec<u8> {
+    let step = if alpha { 2 } else { 1 };
+    let mut out = Vec::with_capacity(px.len() / step * if alpha { 4 } else { 3 });
+    for c in px.chunks_exact(step) {
+        out.extend_from_slice(&[c[0], c[0], c[0]]);
+        if alpha {
+            out.push(c[1]);
+        }
+    }
+    out
+}
+
+/// Decode a stored picture. Sizes are checked before any pixel memory is allocated.
+pub fn decode_picture(kind: Kind, data: &[u8]) -> std::result::Result<Picture, String> {
+    match kind {
+        Kind::JPG => {
+            let mut d = jpeg_decoder::Decoder::new(data);
+            d.read_info().map_err(|e| e.to_string())?;
+            let info = d.info().ok_or("jpeg without a frame header")?;
+            let (w, h) = (u32::from(info.width), u32::from(info.height));
+            check(w, h)?;
+            let px = d.decode().map_err(|e| e.to_string())?;
+            let pixels = match info.pixel_format {
+                jpeg_decoder::PixelFormat::RGB24 => px,
+                jpeg_decoder::PixelFormat::L8 => gray_to_rgb(&px, false),
+                jpeg_decoder::PixelFormat::L16 => px.chunks_exact(2).flat_map(|c| [c[0]; 3]).collect(),
+                jpeg_decoder::PixelFormat::CMYK32 => px
+                    .chunks_exact(4)
+                    .flat_map(|c| {
+                        let k = u32::from(c[3]);
+                        [0, 1, 2].map(|i| (u32::from(c[i]) * k / 255) as u8)
+                    })
+                    .collect(),
+            };
+            Ok(Picture {
+                width: w,
+                height: h,
+                channels: 3,
+                pixels,
+            })
+        }
+        Kind::PNG => {
+            let mut d = png::Decoder::new(Cursor::new(data));
+            d.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+            let mut r = d.read_info().map_err(|e| e.to_string())?;
+            let (w, h) = (r.info().width, r.info().height);
+            check(w, h)?;
+            let mut buf = vec![0; r.output_buffer_size().ok_or("png too large")?];
+            let out = r.next_frame(&mut buf).map_err(|e| e.to_string())?;
+            buf.truncate(out.buffer_size());
+            let (channels, pixels) = match out.color_type {
+                png::ColorType::Rgb => (3, buf),
+                png::ColorType::Rgba => (4, buf),
+                png::ColorType::Grayscale => (3, gray_to_rgb(&buf, false)),
+                png::ColorType::GrayscaleAlpha => (4, gray_to_rgb(&buf, true)),
+                png::ColorType::Indexed => return Err("unexpanded palette png".into()),
+            };
+            Ok(Picture {
+                width: w,
+                height: h,
+                channels,
+                pixels,
+            })
+        }
+        Kind::WEBP => {
+            let mut d = image_webp::WebPDecoder::new(Cursor::new(data)).map_err(|e| e.to_string())?;
+            let (w, h) = d.dimensions();
+            check(w, h)?;
+            let channels = if d.has_alpha() { 4 } else { 3 };
+            let mut buf = vec![0; d.output_buffer_size().ok_or("webp too large")?];
+            d.read_image(&mut buf).map_err(|e| e.to_string())?;
+            Ok(Picture {
+                width: w,
+                height: h,
+                channels,
+                pixels: buf,
+            })
+        }
+        _ => Err(format!("{kind} is not a picture kind")),
+    }
+}
+
+// ------------------------------------------------------------------ resampling (PIL's two-pass convolution)
+
+fn lanczos(x: f64) -> f64 {
+    let sinc = |x: f64| {
+        if x == 0.0 {
+            1.0
+        } else {
+            (std::f64::consts::PI * x).sin() / (std::f64::consts::PI * x)
+        }
+    };
+    if x.abs() < 3.0 {
+        sinc(x) * sinc(x / 3.0)
+    } else {
+        0.0
+    }
+}
+
+fn bicubic(x: f64) -> f64 {
+    const A: f64 = -0.5;
+    let x = x.abs();
+    if x < 1.0 {
+        ((A + 2.0) * x - (A + 3.0)) * x * x + 1.0
+    } else if x < 2.0 {
+        (((x - 5.0) * x + 8.0) * x - 4.0) * A
+    } else {
+        0.0
+    }
+}
+
+/// Per output pixel: first input index and normalised weights.
+fn coefficients(in_size: usize, in0: f64, in1: f64, out_size: usize, enlarge: bool) -> Vec<(usize, Vec<f64>)> {
+    let (filter, support): (fn(f64) -> f64, f64) = if enlarge { (bicubic, 2.0) } else { (lanczos, 3.0) };
+    let scale = (in1 - in0) / out_size as f64;
+    let fscale = scale.max(1.0);
+    let support = support * fscale;
+    (0..out_size)
+        .map(|o| {
+            let center = in0 + (o as f64 + 0.5) * scale;
+            let lo = ((center - support + 0.5) as i64).max(0) as usize;
+            let hi = ((center + support + 0.5) as i64).clamp(0, in_size as i64) as usize;
+            let mut w: Vec<f64> = (lo..hi.max(lo))
+                .map(|x| filter((x as f64 - center + 0.5) / fscale))
+                .collect();
+            let sum: f64 = w.iter().sum();
+            if sum != 0.0 {
+                w.iter_mut().for_each(|v| *v /= sum);
+            }
+            (lo, w)
+        })
+        .collect()
+}
+
+fn clip8(v: f64) -> u8 {
+    (v + 0.5).floor().clamp(0.0, 255.0) as u8
+}
+
+/// Resize the source window `bx = [x0, y0, x1, y1]` (picture pixels) of `p` to `w x h`.
+fn resize(p: &Picture, bx: [f64; 4], w: usize, h: usize) -> Picture {
+    let ch = p.channels as usize;
+    let (iw, ih) = (p.width as usize, p.height as usize);
+    let enlarge = w as f64 / (bx[2] - bx[0]) >= 2.0 || h as f64 / (bx[3] - bx[1]) >= 2.0;
+    // straight alpha -> premultiplied for filtering, as PIL does
+    let src: Vec<u8> = if ch == 4 {
+        p.pixels
+            .chunks_exact(4)
+            .flat_map(|c| {
+                let a = u32::from(c[3]);
+                let m = |v: u8| {
+                    let t = u32::from(v) * a + 128;
+                    ((t + (t >> 8)) >> 8) as u8
+                };
+                [m(c[0]), m(c[1]), m(c[2]), c[3]]
+            })
+            .collect()
+    } else {
+        p.pixels.clone()
+    };
+    let hc = coefficients(iw, bx[0], bx[2], w, enlarge);
+    let vc = coefficients(ih, bx[1], bx[3], h, enlarge);
+    let need_h = w != iw || bx[0] != 0.0 || bx[2] != iw as f64;
+    let need_v = h != ih || bx[1] != 0.0 || bx[3] != ih as f64;
+    let (y_first, y_last) = if need_v {
+        (
+            vc.iter().map(|c| c.0).min().unwrap_or(0),
+            vc.iter().map(|c| c.0 + c.1.len()).max().unwrap_or(0),
+        )
+    } else {
+        (0, ih)
+    };
+
+    // horizontal pass over the rows the vertical pass needs
+    let rows = y_last - y_first;
+    let tw = if need_h { w } else { iw };
+    let mut tmp = vec![0u8; tw * rows * ch];
+    for r in 0..rows {
+        let srow = &src[(y_first + r) * iw * ch..(y_first + r + 1) * iw * ch];
+        let drow = &mut tmp[r * tw * ch..(r + 1) * tw * ch];
+        if !need_h {
+            drow.copy_from_slice(srow);
+            continue;
+        }
+        for (o, (lo, wts)) in hc.iter().enumerate() {
+            for c in 0..ch {
+                let s: f64 = wts
+                    .iter()
+                    .enumerate()
+                    .map(|(k, wt)| wt * f64::from(srow[(lo + k) * ch + c]))
+                    .sum();
+                drow[o * ch + c] = clip8(s);
+            }
+        }
+    }
+
+    // vertical pass
+    let mut out = vec![0u8; tw * h * ch];
+    if need_v {
+        for (o, (lo, wts)) in vc.iter().enumerate() {
+            for x in 0..tw * ch {
+                let s: f64 = wts
+                    .iter()
+                    .enumerate()
+                    .map(|(k, wt)| wt * f64::from(tmp[(lo - y_first + k) * tw * ch + x]))
+                    .sum();
+                out[o * tw * ch + x] = clip8(s);
+            }
+        }
+    } else {
+        out = tmp;
+    }
+
+    if ch == 4 {
+        for c in out.chunks_exact_mut(4) {
+            let a = u32::from(c[3]);
+            for v in &mut c[..3] {
+                *v = (u32::from(*v) * 255 + a / 2).checked_div(a).map_or(0, |x| x.min(255) as u8);
+            }
+        }
+    }
+    Picture {
+        width: tw as u32,
+        height: h as u32,
+        channels: p.channels,
+        pixels: out,
+    }
+}
+
+// ------------------------------------------------------------------ compositing
+
+fn div255(v: u32) -> u8 {
+    let t = v + 128;
+    ((t + (t >> 8)) >> 8) as u8
+}
+
+/// A finished frame: RGB, `width * height * 3` bytes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rgb {
+    /// Width.
+    pub width: u32,
+    /// Height.
+    pub height: u32,
+    /// Pixels.
+    pub pixels: Vec<u8>,
+}
+
+impl Rgb {
+    fn new(w: u32, h: u32, c: [u8; 3]) -> Self {
+        Rgb {
+            width: w,
+            height: h,
+            pixels: c.iter().copied().cycle().take((w * h * 3) as usize).collect(),
+        }
+    }
+
+    fn paste(&mut self, p: &Picture, x: i64, y: i64, opacity: f64) {
+        let (cw, chh) = (i64::from(self.width), i64::from(self.height));
+        let ch = p.channels as usize;
+        let const_mask = (255.0 * opacity) as u32; // PIL: int(255 * a)
+        for py in 0..i64::from(p.height) {
+            let cy = y + py;
+            if cy < 0 || cy >= chh {
+                continue;
+            }
+            for px in 0..i64::from(p.width) {
+                let cx = x + px;
+                if cx < 0 || cx >= cw {
+                    continue;
+                }
+                let s = ((py * i64::from(p.width) + px) as usize) * ch;
+                let d = ((cy * cw + cx) as usize) * 3;
+                let m = match (ch, opacity >= 1.0) {
+                    (3, true) => 255,
+                    (3, false) => const_mask,
+                    (_, true) => u32::from(p.pixels[s + 3]),
+                    (_, false) => (f64::from(p.pixels[s + 3]) * opacity) as u32,
+                };
+                for c in 0..3 {
+                    let (sv, dv) = (u32::from(p.pixels[s + c]), u32::from(self.pixels[d + c]));
+                    self.pixels[d + c] = if m == 255 {
+                        sv as u8
+                    } else {
+                        div255(dv * (255 - m) + sv * m)
+                    };
+                }
+            }
+        }
+    }
+
+    fn fill(&mut self, x0: i64, y0: i64, x1: i64, y1: i64, c: [u8; 3]) {
+        let (w, h) = (i64::from(self.width), i64::from(self.height));
+        for y in y0.max(0)..=y1.min(h - 1) {
+            for x in x0.max(0)..=x1.min(w - 1) {
+                let d = ((y * w + x) * 3) as usize;
+                self.pixels[d..d + 3].copy_from_slice(&c);
+            }
+        }
+    }
+
+    fn rect(&mut self, dst: [f64; 4], c: [u8; 3], stroke: f64) {
+        // PIL: rectangle([x, y, x + w - 1, y + h - 1]), outline drawn inside
+        let (x0, y0) = (dst[0] as i64, dst[1] as i64);
+        let (x1, y1) = ((dst[0] + dst[2] - 1.0) as i64, (dst[1] + dst[3] - 1.0) as i64);
+        if x1 < x0 || y1 < y0 {
+            return;
+        }
+        let s = stroke as i64;
+        if s <= 0 {
+            self.fill(x0, y0, x1, y1, c);
+            return;
+        }
+        self.fill(x0, y0, x1, (y0 + s - 1).min(y1), c);
+        self.fill(x0, (y1 - s + 1).max(y0), x1, y1, c);
+        self.fill(x0, y0, (x0 + s - 1).min(x1), y1, c);
+        self.fill((x1 - s + 1).max(x0), y0, x1, y1, c);
+    }
+}
+
+// ------------------------------------------------------------------ renderer
+
+type SizedKey = (u32, u32, u32, [u64; 4]);
+
+/// Draws finished frames. Keeps decoded and resized pictures in a cache with a byte budget.
+pub struct Renderer {
+    pictures: HashMap<u32, Arc<Picture>>,
+    sized: HashMap<SizedKey, Arc<Picture>>,
+    used: usize,
+    budget: usize,
+    previous: Option<(u64, Rgb)>,
+}
+
+impl Default for Renderer {
+    fn default() -> Self {
+        Self::with_budget(512 << 20)
+    }
+}
+
+impl Renderer {
+    /// A renderer with the default 512 MiB cache budget.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// A renderer whose caches stay under `bytes` (the frame being drawn may exceed it briefly).
+    pub fn with_budget(bytes: usize) -> Self {
+        Renderer {
+            pictures: HashMap::new(),
+            sized: HashMap::new(),
+            used: 0,
+            budget: bytes,
+            previous: None,
+        }
+    }
+
+    fn remember(&mut self, bytes: usize) {
+        self.used += bytes;
+        if self.used > self.budget {
+            self.sized.clear();
+            self.used = self.pictures.values().map(|p| p.pixels.len()).sum();
+            if self.used > self.budget {
+                self.pictures.clear();
+                self.used = 0;
+            }
+        }
+    }
+
+    fn picture<S: Source>(&mut self, dec: &mut Decoder<S>, id: u32) -> Result<Arc<Picture>> {
+        if let Some(p) = self.pictures.get(&id) {
+            return Ok(p.clone());
+        }
+        let (kind, data) = dec.picture(id)?;
+        let p = Arc::new(decode_picture(kind, &data).map_err(|e| Error::Picture(id, e))?);
+        self.remember(p.pixels.len());
+        self.pictures.insert(id, p.clone());
+        Ok(p)
+    }
+
+    /// The finished RGB frame at time `t`.
+    pub fn render<S: Source>(&mut self, dec: &mut Decoder<S>, t: f64) -> Result<Rgb> {
+        let [w, h] = dec.timeline().visual.canvas;
+        let frame = dec.frame_at(t);
+        let mut canvas = match frame.base {
+            Base::Background(c) => Rgb::new(w, h, c),
+            Base::PreviousFrame { at } => match &self.previous {
+                Some((k, img)) if *k == at.to_bits() => img.clone(),
+                _ => {
+                    let img = self.render(dec, at)?;
+                    self.previous = Some((at.to_bits(), img.clone()));
+                    img
+                }
+            },
+        };
+        for d in &frame.draws {
+            match *d {
+                Draw::Rect { dst, color, stroke, .. } => canvas.rect(dst, color, stroke),
+                Draw::Picture {
+                    id,
+                    layer,
+                    src,
+                    dst,
+                    opacity,
+                } => {
+                    let (dw, dh) = (dst[2].round().max(1.0) as u32, dst[3].round().max(1.0) as u32);
+                    let moving = frame
+                        .scene
+                        .and_then(|s| dec.timeline().visual.scenes[s].layers.get(layer))
+                        .is_some_and(|l| matches!(l, Layer::Picture(p) if p.to.is_some() || p.crop1.is_some()));
+                    let key = (id, dw, dh, src.map(f64::to_bits));
+                    let sized = match self.sized.get(&key) {
+                        Some(p) => p.clone(),
+                        None => {
+                            let pic = self.picture(dec, id)?;
+                            let full = src == [0.0, 0.0, 1.0, 1.0];
+                            let sized = if full && pic.width == dw && pic.height == dh {
+                                pic
+                            } else {
+                                let (pw, ph) = (f64::from(pic.width), f64::from(pic.height));
+                                let bx = [src[0] * pw, src[1] * ph, (src[0] + src[2]) * pw, (src[1] + src[3]) * ph];
+                                Arc::new(resize(&pic, bx, dw as usize, dh as usize))
+                            };
+                            if !moving {
+                                self.remember(sized.pixels.len());
+                                self.sized.insert(key, sized.clone());
+                            }
+                            sized
+                        }
+                    };
+                    canvas.paste(&sized, dst[0].round() as i64, dst[1].round() as i64, opacity);
+                }
+            }
+        }
+        Ok(canvas)
+    }
+}

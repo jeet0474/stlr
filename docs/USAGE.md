@@ -1,0 +1,90 @@
+# Usage
+
+## Build
+
+Needs Rust 1.75 or newer.
+
+```sh
+cargo build --release          # library, C interface (target/release/stlr.dll | libstlr.so | libstlr.dylib), CLI
+cargo test                     # all tests
+```
+
+`to-mp4` also needs [ffmpeg](https://ffmpeg.org) on the `PATH` (or `--ffmpeg PATH`, or `FFMPEG_PATH`).
+
+## Command line
+
+```sh
+stlr info   video.stlr                    # what the file contains
+stlr frame  video.stlr 12.5 frame.png     # one finished frame as PNG
+stlr to-mp4 video.stlr video.mp4          # H.264 MP4, CRF 23, 30 fps grid
+stlr to-mp4 video.stlr video.mp4 --vfr    # variable frame rate: smallest MP4 for still-heavy video
+```
+
+`to-mp4` draws each distinct frame once, on all CPU cores, and copies audio tracks into the MP4 unchanged.
+Subtitle tracks become MP4 text tracks with their language. Options: `--crf N`, `--threads N`, `--ffmpeg PATH`.
+
+## Rust
+
+```rust
+use std::fs::File;
+use stlr_decode::{Decoder, Draw, Renderer};
+
+let mut d = Decoder::open(File::open("video.stlr")?)?;
+
+// L1: stored bytes
+let (kind, bytes) = d.picture(1)?;                  // JPEG / PNG / WebP file, unchanged
+for t in d.tracks() { println!("{} {}", t.kind, t.mime); }
+
+// L2: what to draw (no pixels)
+let frame = d.frame_at(12.5);
+for draw in &frame.draws {
+    if let Draw::Picture { id, src, dst, opacity, .. } = draw { /* draw with your GPU or canvas */ }
+}
+let next = d.next_change(12.5);                     // redraw only then
+
+// L3: finished pixels (feature "render", on by default)
+let rgb = Renderer::new().render(&mut d, 12.5)?;    // width * height * 3 bytes
+```
+
+Build without L3 (no image decoders) with `default-features = false` on `stlr-decode`.
+
+## C
+
+Header: [`crates/stlr-capi/include/stlr.h`](../crates/stlr-capi/include/stlr.h).
+
+```c
+#include "stlr.h"
+
+int err;
+stlr_decoder *d = stlr_open_memory(data, size, &err);      /* or stlr_open_callback(read, ctx, size, &err) */
+if (!d) { puts(stlr_error_string(err)); return; }
+
+stlr_info info;
+stlr_get_info(d, &info);
+
+stlr_frame frame;
+stlr_draw draws[64];
+stlr_frame_at(d, 12.5, &frame, draws, 64);                 /* L2 */
+
+uint8_t *rgba = malloc(info.canvas_w * info.canvas_h * 4);
+stlr_render(d, 12.5, rgba, info.canvas_w * 4);             /* L3 */
+
+stlr_close(d);
+```
+
+Link with `-lstlr`. A complete example is [`crates/stlr-capi/tests/c/smoke.c`](../crates/stlr-capi/tests/c/smoke.c).
+
+## Python
+
+```python
+import sys; sys.path.insert(0, "bindings/python")
+import stlr
+
+with stlr.Decoder("video.stlr") as d:
+    print(d.info, d.tracks)
+    kind, data = d.picture(1)
+    frame = d.frame_at(12.5)          # {"scene", "base", "draws"}
+    rgba = d.render(12.5)             # bytes, width * height * 4
+```
+
+The binding loads the C library from `STLR_LIB`, next to the package, or from `target/release` / `target/debug`.

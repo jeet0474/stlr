@@ -4,6 +4,7 @@
     d = stlr.Decoder("video.stlr")          # or stlr.Decoder(data=bytes_object)
     d.info                                  # canvas, fps, duration, ...
     d.frame_at(3.2)                         # {"scene", "base", "draws": [...]}
+    d.render(3.2)                           # RGBA bytes of the finished frame
     d.picture(1)                            # (kind, bytes)
     d.tracks, d.track_data(id)              # tracks are returned unchanged (hand them to your media decoder)
 
@@ -85,6 +86,7 @@ def load_library(path=None):
         "stlr_frame_at": ([D, C.c_double, C.POINTER(_Frame), C.POINTER(_Draw), C.c_size_t], C.c_int),
         "stlr_next_change": ([D, C.c_double, C.POINTER(C.c_double)], C.c_int),
         "stlr_runs": ([D, C.POINTER(_Run), C.c_size_t, C.POINTER(C.c_size_t)], C.c_int),
+        "stlr_render": ([D, C.c_double, C.c_void_p, C.c_size_t], C.c_int),
     }
     for name, (args, res) in sig.items():
         f = getattr(lib, name)
@@ -188,6 +190,13 @@ class Decoder:
         """Earliest time after t at which the frame may change, or None."""
         nxt = C.c_double()
         return nxt.value if self._lib.stlr_next_change(self._d, t, C.byref(nxt)) == 1 else None
+
+    def render(self, t):
+        """The finished frame at time t: RGBA bytes, canvas_w * canvas_h * 4."""
+        w, h = self.info["canvas"]
+        buf = C.create_string_buffer(w * h * 4)
+        self._check(self._lib.stlr_render(self._d, t, buf, w * 4))
+        return buf.raw
 
     def runs(self):
         """[(first_frame, count)] runs of identical frames on the fps grid."""
