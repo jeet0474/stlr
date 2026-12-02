@@ -91,6 +91,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "stlr-capi"
+version = "0.1.0"
+dependencies = [
+ "stlr-decode",
+]
+
+[[package]]
+name = "stlr-decode"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "stlr-format",
+]
+
+[[package]]
 name = "stlr-format"
 version = "0.1.0"
 dependencies = [

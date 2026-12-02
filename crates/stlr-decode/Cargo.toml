@@ -1,0 +1,14 @@
+[package]
+name = "stlr-decode"
+description = "STLR decoder: pictures and tracks (L1) and per-frame draw lists (L2)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+stlr-format = { path = "../stlr-format" }
+
+[dev-dependencies]
+serde_json.workspace = true

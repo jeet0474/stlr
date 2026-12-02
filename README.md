@@ -26,7 +26,8 @@ than MP4 for photos.
 
 ## Status
 
-In development. The format and architecture are written down; the Rust container library (`stlr-format`) is done.
+In development. The format and architecture are written down; the Rust container library and the decoder
+(draw lists, C interface, Python binding) are done.
 Build and test with `cargo test` (Rust 1.75 or newer).
 
 | Document | What it covers |

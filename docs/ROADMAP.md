@@ -6,7 +6,7 @@ The Python prototype (kept outside this repository) is the test oracle until the
 |---|---|---|---|
 | 0 | Spec (`SPEC.md`), architecture, roadmap | Spec reviewed | **done** (draft) |
 | 1 | `stlr-format`: container read/write, timeline types, validation | Round-trips prototype files; rejects every damaged file the prototype rejects | **done** |
-| 2 | `stlr-decode` L1 + L2, `stlr-capi`, `stlr-py` | Prototype tests pass against the Rust core; draw lists and frame runs match | |
+| 2 | `stlr-decode` L1 + L2, `stlr-capi`, `stlr-py` | Prototype tests pass against the Rust core; draw lists and frame runs match | **done** |
 | 3 | `stlr-decode` L3 (pure-Rust JPEG/PNG/WebP), `stlr to-mp4` | Frames match the prototype at 45 dB PSNR or better | |
 | 4 | `stlr-encode`, project JSON, `stlr build` | Same pictures stored as the prototype; benchmark sizes reproduce | |
 | 5 | `stlr-wasm`, web player switched to it | Web player test suite passes | |
@@ -37,3 +37,16 @@ The Python prototype (kept outside this repository) is the test oracle until the
   and rewrites it byte for byte (26 files on 2026-12-02).
 - A complete fast-start file opens even without its footer, so players can open files that are still downloading.
 - Inspect a file: `cargo run -p stlr-format --example info -- FILE.stlr`.
+
+## Phase 2 notes
+
+- `crates/stlr-decode`: L1 (picture bytes, tracks returned unchanged) and L2 (`frame_at`, `next_change`, `runs`).
+  Refuses files whose `req` lists unknown features. Version 1 files keep the prototype's fade timing.
+- `crates/stlr-capi`: C interface, header `include/stlr.h`; panics never cross into C; struct sizes are checked
+  on both sides (`tests/abi.rs`, `tests/c/smoke.c`).
+- `bindings/python`: ctypes wrapper over the C interface (no build tools needed). A pyo3 wheel can replace it for
+  packaging later; the Python API stays the same.
+- Tests: `cargo test` (24 tests), `python bindings/python/test_stlr.py` (writes a file by hand from SPEC.md and reads
+  it back through C), C smoke test (see the comment in `tests/c/smoke.c`).
+- Prototype cross-check (outside the repository): all 26 prototype files give identical frame runs (40,665 runs,
+  190,484 frames) and identical draw lists at every run.

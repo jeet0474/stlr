@@ -26,7 +26,7 @@ crates/
   stlr-capi     C interface, stlr.h, pkg-config file                      C, C++, Swift, C#, Go, ffmpeg, VLC, GStreamer
   stlr-jni      Android library (AAR) with a Kotlin API, minSdk 23
   stlr-wasm     browsers and Node
-  stlr-py       Python package (decode + encode)
+  stlr-py       Python package (decode + encode); today: bindings/python, a ctypes wrapper over stlr-capi
   stlr-cli      `stlr build | info | verify | to-mp4 | extract`
 integrations/   thin plugins for existing players (after the core is done)
 conformance/    test files + expected results for any implementation
@@ -44,9 +44,14 @@ Hosts use as much as they need. Each level builds on the one before.
 | **L2 Draw list** | `frame_at(t)` → ordered draw commands; `next_change(t)` → time the frame next changes | Hosts that draw with GPU or canvas; redraw only on change |
 | **L3 Pixels** | `render(t, rgba_buffer)` with built-in pure-Rust JPEG/PNG/WebP decoders and a picture cache | ffmpeg, VLC, GStreamer, thumbnailers, servers |
 
-A draw command is one of:
-`Picture { id, src: [x,y,w,h] in picture px, dst: [x,y,w,h] in canvas px, opacity }`,
-`Rect { dst, color, stroke }`, or `PreviousSceneFrame` (the cross-fade base, SPEC 3.3).
+A frame is a **base** (the background colour, or "draw the frame at time `at` first" during a cross-fade, SPEC 3.3)
+plus draw commands, bottom first:
+
+- `Picture { id, src, dst, opacity }`: `src` is the source window as fractions of the picture (0..1), so the host
+  needs no picture header parsing; `dst` is in canvas pixels.
+- `Rect { dst, color, stroke }`: filled when `stroke` is 0, else an outline drawn inside `dst`.
+
+`runs()` lists the whole video as runs of identical frames on the `fps` grid, so exporters render each run once.
 
 The decoder never decodes audio or subtitles. L1 returns those tracks as stored files with their media type.
 
@@ -62,23 +67,21 @@ The decoder never decodes audio or subtitles. L1 returns those tracks as stored 
   continuous fuzzing of the parser and the timeline.
 - **Size.** Builds with L1+L2 only (feature flags) for the smallest footprint; L3 adds the image decoders.
 
-### C API sketch (stlr-capi)
+### C API (stlr-capi)
 
-```c
-typedef struct stlr_decoder stlr_decoder;
-typedef int64_t (*stlr_read_fn)(void *ctx, uint64_t offset, uint8_t *buf, size_t len);
+The header is [`crates/stlr-capi/include/stlr.h`](../crates/stlr-capi/include/stlr.h). The library builds as
+`stlr.dll` / `libstlr.so` / `libstlr.dylib` and as a static library.
 
-stlr_decoder *stlr_open(stlr_read_fn read, void *ctx, uint64_t size, stlr_error *err);
-const char   *stlr_timeline_json(stlr_decoder *d);                 /* L1 */
-int           stlr_picture(stlr_decoder *d, uint32_t id, const uint8_t **data, size_t *len, char kind[5]);
-size_t        stlr_track_count(stlr_decoder *d);
-int           stlr_track(stlr_decoder *d, size_t i, stlr_track_info *info, const uint8_t **data, size_t *len);
-size_t        stlr_frame_at(stlr_decoder *d, double t, stlr_draw *out, size_t cap);   /* L2 */
-double        stlr_next_change(stlr_decoder *d, double t);
-int           stlr_render(stlr_decoder *d, double t, uint8_t *rgba, uint32_t stride); /* L3 */
-void          stlr_close(stlr_decoder *d);
-uint32_t      stlr_version(void);
-```
+| Call | Level | What it does |
+|---|---|---|
+| `stlr_open_memory`, `stlr_open_callback` | | Open from bytes, or through the host's `read(ctx, offset, buf, len)` |
+| `stlr_get_info`, `stlr_timeline_json` | L1 | Canvas, fps, duration, counts; the timeline JSON |
+| `stlr_entry_read` | L1 | Stored bytes of a picture or track (call with `buf = NULL` for the size) |
+| `stlr_get_track` | L1 | Track type, media type, language, title, start |
+| `stlr_frame_at` | L2 | Base + draw commands at a time |
+| `stlr_next_change` | L2 | When the frame changes next |
+| `stlr_runs` | L2 | Runs of identical frames |
+| `stlr_close`, `stlr_last_error`, `stlr_error_string` | | Cleanup and messages |
 
 Opaque handles, plain structs, explicit error codes: stable across releases (semantic versioning).
 

@@ -1,0 +1,15 @@
+[package]
+name = "stlr-capi"
+description = "C interface to the STLR decoder (include/stlr.h)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "stlr"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+stlr-decode = { path = "../stlr-decode" }

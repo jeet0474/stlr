@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/stlr-format"]
+members = ["crates/stlr-format", "crates/stlr-decode", "crates/stlr-capi"]
 
 [workspace.package]
 version = "0.1.0"
