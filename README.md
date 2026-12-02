@@ -1,0 +1,42 @@
+# STLR
+
+**A video format for image-based video: every picture is stored once, and a small timeline says when and where to draw it.**
+
+Lectures, tutorials, explainers, slideshows and podcasts with artwork are mostly still pictures. MP4 re-encodes those
+pictures over and over, at every cut and every frame of a pan or zoom. STLR stores each picture once and describes the
+motion, so the visual part of the file gets much smaller while looking as good or better.
+Audio and subtitles are stored exactly as in MP4 or MKV.
+
+![The same video as STLR and as MP4](docs/images/1_same_video_stlr_vs_mp4.png)
+
+## Results at a glance
+
+Same frames, same audio in both files. Measured with the prototype encoder ([details](docs/BENCHMARKS.md)).
+
+| Video | STLR | Best-tuned MP4 | Picture data |
+|---|---|---|---|
+| Explainer, 3.3 min, diagrams with zoom/pan | **2.5 MB** | 20.0 MB | 31× smaller |
+| Recorded lecture, 5.7 min, 20 slides | **3.7 MB** | 5.3 MB | 5.8× smaller |
+| Software tutorial, 5.7 min, 10 screenshots | **3.6 MB** | 4.8 MB | 5.6× smaller |
+| Photo slideshow, 2.9 min, 18 photos | **30.6 MB** | 58.1 MB | 1.9× smaller |
+| Video podcast, 10.7 min, cover + chapters | **7.0 MB** | 7.5 MB | 1.6× smaller |
+
+STLR's pictures are pixel-identical to the source for slides, screenshots and diagrams, and closer to the source
+than MP4 for photos.
+
+## Status
+
+Design stage. The format and architecture are written down; the Rust implementation starts next.
+
+| Document | What it covers |
+|---|---|
+| [How it works](docs/HOW-IT-WORKS.md) | The idea, what a file contains, how a player draws a frame |
+| [Benchmarks](docs/BENCHMARKS.md) | All measurements with charts, method, where STLR wins and where it does not |
+| [Use cases](docs/USE-CASES.md) | Which videos fit, which do not |
+| [Architecture](docs/ARCHITECTURE.md) | Rust core, decoder levels, encoder, C API, integrations |
+| [Roadmap](docs/ROADMAP.md) | Phases and status |
+| [Format specification](SPEC.md) | The file format, version 2 (draft) |
+
+## Licence
+
+Apache-2.0 OR MIT (licence files are added with the first code). The format is free to implement.

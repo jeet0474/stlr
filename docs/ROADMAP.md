@@ -1,0 +1,28 @@
+# Roadmap
+
+The Python prototype (kept outside this repository) is the test oracle until the Rust core replaces it.
+
+| Phase | Work | Done when | Status |
+|---|---|---|---|
+| 0 | Spec (`SPEC.md`), architecture, roadmap | Spec reviewed | **done** (draft) |
+| 1 | `stlr-format`: container read/write, timeline types, validation | Round-trips prototype files; rejects every damaged file the prototype rejects | |
+| 2 | `stlr-decode` L1 + L2, `stlr-capi`, `stlr-py` | Prototype tests pass against the Rust core; draw lists and frame runs match | |
+| 3 | `stlr-decode` L3 (pure-Rust JPEG/PNG/WebP), `stlr to-mp4` | Frames match the prototype at 45 dB PSNR or better | |
+| 4 | `stlr-encode`, project JSON, `stlr build` | Same pictures stored as the prototype; benchmark sizes reproduce | |
+| 5 | `stlr-wasm`, web player switched to it | Web player test suite passes | |
+| 6 | `stlr-jni` (Android, API 23), `conformance/`, fuzzing in CI | Plays on an Android 6 emulator; fuzzers run clean | |
+| 7 | Integrations, ffmpeg first | `ffplay file.stlr` plays | |
+
+## Differences from the prototype (format version 1 → 2)
+
+- Audio, subtitles and attachments become generic `trak` entries described in `tracks`, stored unchanged in any codec.
+  The prototype kept one soundtrack (`"audio": {"a", "t"}`) and its own caption list (`"subs"`).
+- Visual fields move under `"visual"`; `bg`, `meta` and `chapters` are new.
+- Fade-in is measured from when a layer becomes visible (the prototype measured from the scene start; they differ
+  only for layers that have both a window `t` and a fade `fi`).
+- Header version byte is 2.
+
+## Not planned
+
+- A player app. STLR ships as libraries and plugins for existing players.
+- Audio or subtitle processing beyond storing and returning tracks.
