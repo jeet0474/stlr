@@ -29,7 +29,8 @@ crates/
   stlr-py       Python package (decode + encode); today: bindings/python, a ctypes wrapper over stlr-capi
   stlr-cli      `stlr build | info | frame | to-mp4`
 integrations/   thin plugins for existing players (after the core is done)
-conformance/    test files + expected results for any implementation
+conformance/    test files + expected results for any implementation; robustness tests
+fuzz/           libFuzzer targets (Linux/macOS, nightly), run in CI
 ```
 
 ## Decoder

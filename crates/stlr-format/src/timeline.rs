@@ -8,6 +8,8 @@ use crate::error::{Error, Result};
 
 /// Largest canvas side in pixels.
 pub const MAX_CANVAS: u32 = 16384;
+/// Longest video accepted, in seconds (24 hours): bounds the frame count at any frame rate.
+pub const MAX_DURATION: f64 = 86_400.0;
 
 fn is_zero(v: &f64) -> bool {
     *v == 0.0
@@ -323,7 +325,7 @@ impl Timeline {
         if !(vis.fps.is_finite() && vis.fps > 0.0 && vis.fps <= 1000.0) {
             return invalid(format!("fps {} out of range", vis.fps));
         }
-        if !(vis.dur.is_finite() && vis.dur >= 0.0) {
+        if !(vis.dur.is_finite() && (0.0..=MAX_DURATION).contains(&vis.dur)) {
             return invalid(format!("duration {} out of range", vis.dur));
         }
         parse_color(&vis.bg)?;

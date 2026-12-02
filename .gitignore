@@ -5,3 +5,7 @@
 __pycache__/
 .DS_Store
 /bindings/js/dist/
+/fuzz/target/
+/fuzz/corpus/
+/fuzz/artifacts/
+/fuzz/Cargo.lock

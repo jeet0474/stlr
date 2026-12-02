@@ -1,0 +1,130 @@
+{
+  "about": "Unknown JSON fields, an unknown layer shape, an unknown track type and an unknown chunk type are ignored.",
+  "captions": [],
+  "entries": [
+    {
+      "id": 0,
+      "kind": "TIME",
+      "length": 231
+    },
+    {
+      "id": 2,
+      "kind": "webp",
+      "length": 76
+    },
+    {
+      "id": 30,
+      "kind": "trak",
+      "length": 2
+    }
+  ],
+  "faststart": true,
+  "frame_count": 10,
+  "frames": [
+    {
+      "frame": {
+        "base": {
+          "bg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "draws": [
+          {
+            "dst": [
+              0.0,
+              0.0,
+              64.0,
+              36.0
+            ],
+            "id": 2,
+            "layer": 0,
+            "opacity": 1.0,
+            "src": [
+              0.0,
+              0.0,
+              1.0,
+              1.0
+            ],
+            "type": "picture"
+          },
+          {
+            "color": [
+              0,
+              0,
+              0
+            ],
+            "dst": [
+              4.0,
+              4.0,
+              8.0,
+              8.0
+            ],
+            "layer": 2,
+            "stroke": 0.0,
+            "type": "rect"
+          }
+        ],
+        "scene": 0
+      },
+      "next_change": null,
+      "t": 0.5
+    }
+  ],
+  "runs": [
+    [
+      0,
+      10
+    ]
+  ],
+  "tier": 1,
+  "timeline": {
+    "tracks": [
+      {
+        "id": 30,
+        "mime": "application/x-haptics",
+        "type": "haptics"
+      }
+    ],
+    "v": 2,
+    "visual": {
+      "bg": "#000000",
+      "canvas": [
+        64,
+        36
+      ],
+      "dur": 1.0,
+      "fps": 10.0,
+      "scenes": [
+        {
+          "layers": [
+            {
+              "a": 2,
+              "h": 36.0,
+              "w": 64.0,
+              "x": 0.0,
+              "y": 0.0
+            },
+            {
+              "text": "a layer type from the future",
+              "x": 1
+            },
+            {
+              "c": "#000000",
+              "r": [
+                4.0,
+                4.0,
+                8.0,
+                8.0
+              ]
+            }
+          ],
+          "t0": 0.0,
+          "t1": 1.0
+        }
+      ]
+    }
+  },
+  "version": 2
+}

@@ -1,0 +1,99 @@
+{
+  "about": "A layer far larger than the canvas (a deep zoom expressed as size): only the visible part is drawn.",
+  "captions": [],
+  "entries": [
+    {
+      "id": 0,
+      "kind": "TIME",
+      "length": 123
+    },
+    {
+      "id": 1,
+      "kind": "jpg",
+      "length": 655
+    },
+    {
+      "id": 2,
+      "kind": "webp",
+      "length": 76
+    },
+    {
+      "id": 3,
+      "kind": "png",
+      "length": 103
+    }
+  ],
+  "faststart": true,
+  "frame_count": 10,
+  "frames": [
+    {
+      "frame": {
+        "base": {
+          "bg": [
+            32,
+            48,
+            64
+          ]
+        },
+        "draws": [
+          {
+            "dst": [
+              -3000.0,
+              -3000.0,
+              6400.0,
+              6400.0
+            ],
+            "id": 2,
+            "layer": 0,
+            "opacity": 1.0,
+            "src": [
+              0.0,
+              0.0,
+              1.0,
+              1.0
+            ],
+            "type": "picture"
+          }
+        ],
+        "scene": 0
+      },
+      "next_change": null,
+      "t": 0.5
+    }
+  ],
+  "runs": [
+    [
+      0,
+      10
+    ]
+  ],
+  "tier": 1,
+  "timeline": {
+    "v": 2,
+    "visual": {
+      "bg": "#203040",
+      "canvas": [
+        64,
+        36
+      ],
+      "dur": 1.0,
+      "fps": 10.0,
+      "scenes": [
+        {
+          "layers": [
+            {
+              "a": 2,
+              "h": 6400.0,
+              "w": 6400.0,
+              "x": -3000.0,
+              "y": -3000.0
+            }
+          ],
+          "t0": 0.0,
+          "t1": 1.0
+        }
+      ]
+    }
+  },
+  "version": 2
+}

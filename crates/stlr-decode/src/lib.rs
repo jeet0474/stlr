@@ -113,6 +113,43 @@ pub struct Frame {
     pub draws: Vec<Draw>,
 }
 
+impl Frame {
+    /// The draw list as JSON, the form conformance files and the WebAssembly build use:
+    /// `{"scene": i | null, "base": {"bg": [r, g, b]} | {"prev": t}, "draws": [{"type": "picture", "id", "layer",
+    /// "src", "dst", "opacity"} | {"type": "rect", "layer", "dst", "color", "stroke"}]}`.
+    pub fn to_json(&self) -> serde_json::Value {
+        use serde_json::json;
+        let base = match self.base {
+            Base::Background(c) => json!({"bg": c}),
+            Base::PreviousFrame { at } => json!({"prev": at}),
+        };
+        let draws: Vec<_> = self
+            .draws
+            .iter()
+            .map(|d| match *d {
+                Draw::Picture {
+                    id,
+                    layer,
+                    src,
+                    dst,
+                    opacity,
+                } => {
+                    json!({"type": "picture", "id": id, "layer": layer, "src": src, "dst": dst, "opacity": opacity})
+                }
+                Draw::Rect {
+                    layer,
+                    dst,
+                    color,
+                    stroke,
+                } => {
+                    json!({"type": "rect", "layer": layer, "dst": dst, "color": color, "stroke": stroke})
+                }
+            })
+            .collect();
+        json!({"scene": self.scene, "base": base, "draws": draws})
+    }
+}
+
 /// A run of identical frames on the `fps` grid: frames `first .. first + count`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Run {

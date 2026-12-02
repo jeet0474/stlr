@@ -1,0 +1,99 @@
+{
+  "about": "The index at the end, found through the footer (fast-start flag off), behind an unknown chunk.",
+  "captions": [],
+  "entries": [
+    {
+      "id": 0,
+      "kind": "TIME",
+      "length": 119
+    },
+    {
+      "id": 1,
+      "kind": "jpg",
+      "length": 655
+    },
+    {
+      "id": 2,
+      "kind": "webp",
+      "length": 76
+    },
+    {
+      "id": 3,
+      "kind": "png",
+      "length": 103
+    }
+  ],
+  "faststart": false,
+  "frame_count": 10,
+  "frames": [
+    {
+      "frame": {
+        "base": {
+          "bg": [
+            32,
+            48,
+            64
+          ]
+        },
+        "draws": [
+          {
+            "dst": [
+              8.0,
+              2.0,
+              48.0,
+              32.0
+            ],
+            "id": 1,
+            "layer": 0,
+            "opacity": 1.0,
+            "src": [
+              0.0,
+              0.0,
+              1.0,
+              1.0
+            ],
+            "type": "picture"
+          }
+        ],
+        "scene": 0
+      },
+      "next_change": null,
+      "t": 0.5
+    }
+  ],
+  "runs": [
+    [
+      0,
+      10
+    ]
+  ],
+  "tier": 1,
+  "timeline": {
+    "v": 2,
+    "visual": {
+      "bg": "#203040",
+      "canvas": [
+        64,
+        36
+      ],
+      "dur": 1.0,
+      "fps": 10.0,
+      "scenes": [
+        {
+          "layers": [
+            {
+              "a": 1,
+              "h": 32.0,
+              "w": 48.0,
+              "x": 8.0,
+              "y": 2.0
+            }
+          ],
+          "t0": 0.0,
+          "t1": 1.0
+        }
+      ]
+    }
+  },
+  "version": 2
+}

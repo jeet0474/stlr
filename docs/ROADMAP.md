@@ -10,7 +10,7 @@ The Python prototype (kept outside this repository) is the test oracle until the
 | 3 | `stlr-decode` L3 (pure-Rust JPEG/PNG/WebP), `stlr to-mp4` | Frames match the prototype at 45 dB PSNR or better | **done** |
 | 4 | `stlr-encode`, project JSON, `stlr build` | Same pictures stored as the prototype; benchmark sizes reproduce | **done** |
 | 5 | `stlr-wasm`, web player switched to it | Web player test suite passes | **done** |
-| 6 | `stlr-jni` (Android, API 23), `conformance/`, fuzzing in CI | Plays on an Android 6 emulator; fuzzers run clean | |
+| 6 | `stlr-jni` (Android, API 23), `conformance/`, fuzzing in CI | Plays on an Android 6 emulator; fuzzers run clean | conformance and fuzzing **done**; Android postponed |
 | 7 | Integrations, ffmpeg first | `ffplay file.stlr` plays | |
 
 ## Differences from the prototype (format version 1 → 2)
@@ -91,3 +91,24 @@ The Python prototype (kept outside this repository) is the test oracle until the
   and SubRip tracks.
 - Tests: the native export test; the web player suite (27 checks on prototype files) passes; version 2 files from
   `stlr build` play with their audio and WebVTT tracks.
+
+## Phase 6 notes
+
+- `conformance/`: 11 valid files (backgrounds, rectangles and windows, every picture kind with alpha and crops,
+  fades and cross-fades, chains of cross-fades, pan, zoom and easing, a layer far larger than the canvas, tracks and
+  chapters, unknown fields, layers, tracks and chunks, the footer layout, a version 1 file), each with its expected
+  timeline, runs, draw lists and reference frames; 28 files that must be rejected, from short files and index damage
+  to zlib bombs and pictures too large to decode. Built by a generator that writes containers byte by byte from
+  SPEC 1, independently of the reference writer.
+- Checked against: the Rust decoder (`cargo test`) and the WebAssembly decoder (`bindings/js/conformance.js`,
+  163 checks).
+- Robustness: a mutation test on stable Rust (a million damaged files ran clean; about 168,000 still opened and were
+  drawn) and libFuzzer targets `open`, `timeline` and `picture` in `fuzz/`. GitHub Actions runs them for 5 minutes on
+  every push and 30 minutes nightly; libFuzzer does not build on Windows/MinGW, so they have not run locally.
+- Fixed while writing them: durations are capped at 24 hours (a huge `dur` made `runs()` loop practically forever);
+  the renderer resamples only the part of a layer that lands on the canvas (a huge layer ran out of memory; pixels
+  are unchanged); cross-fade chains are followed in a loop instead of by recursion (thousands of fading scenes
+  could overflow the stack).
+- CI (`.github/workflows/ci.yml`): format, lint, tests on Linux, Windows and macOS, the Python binding, the C smoke
+  test, the WebAssembly build with its conformance check, and the fuzzers.
+- Android (`stlr-jni`) is postponed: it needs the Android SDK, NDK and an emulator, which are not installed.

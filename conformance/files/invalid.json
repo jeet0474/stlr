@@ -1,0 +1,142 @@
+[
+  {
+    "file": "invalid/too_short.stlr",
+    "stage": "open",
+    "why": "Shorter than 20 bytes."
+  },
+  {
+    "file": "invalid/bad_magic.stlr",
+    "stage": "open",
+    "why": "Does not start with STLR."
+  },
+  {
+    "file": "invalid/unknown_version.stlr",
+    "stage": "open",
+    "why": "Header version 3."
+  },
+  {
+    "file": "invalid/bad_footer.stlr",
+    "stage": "open",
+    "why": "Footer layout whose footer magic is wrong."
+  },
+  {
+    "file": "invalid/index_count_too_large.stlr",
+    "stage": "open",
+    "why": "Index count larger than the index chunk can hold."
+  },
+  {
+    "file": "invalid/entry_out_of_bounds.stlr",
+    "stage": "open",
+    "why": "An entry's offset + length runs past the end of the file."
+  },
+  {
+    "file": "invalid/entry_offset_overflow.stlr",
+    "stage": "open",
+    "why": "offset + length overflows 64 bits."
+  },
+  {
+    "file": "invalid/no_timeline.stlr",
+    "stage": "open",
+    "why": "No entry with id 0."
+  },
+  {
+    "file": "invalid/duplicate_id.stlr",
+    "stage": "open",
+    "why": "Two entries with the same id."
+  },
+  {
+    "file": "invalid/zlib_bomb.stlr",
+    "stage": "open",
+    "why": "The timeline decompresses to more than 16 MiB."
+  },
+  {
+    "file": "invalid/not_zlib.stlr",
+    "stage": "open",
+    "why": "The timeline is not zlib data."
+  },
+  {
+    "file": "invalid/bad_json.stlr",
+    "stage": "open",
+    "why": "The timeline is not JSON."
+  },
+  {
+    "file": "invalid/no_visual.stlr",
+    "stage": "open",
+    "why": "The timeline has no visual track."
+  },
+  {
+    "file": "invalid/canvas_zero.stlr",
+    "stage": "open",
+    "why": "Canvas width 0."
+  },
+  {
+    "file": "invalid/canvas_too_large.stlr",
+    "stage": "open",
+    "why": "Canvas above 16384."
+  },
+  {
+    "file": "invalid/fps_zero.stlr",
+    "stage": "open",
+    "why": "Frame rate 0."
+  },
+  {
+    "file": "invalid/duration_too_long.stlr",
+    "stage": "open",
+    "why": "Duration above 24 hours."
+  },
+  {
+    "file": "invalid/scene_reversed.stlr",
+    "stage": "open",
+    "why": "A scene that ends before it starts."
+  },
+  {
+    "file": "invalid/scenes_overlap.stlr",
+    "stage": "open",
+    "why": "Scenes that overlap."
+  },
+  {
+    "file": "invalid/missing_picture.stlr",
+    "stage": "open",
+    "why": "A layer refers to a picture id that does not exist."
+  },
+  {
+    "file": "invalid/picture_is_track.stlr",
+    "stage": "open",
+    "why": "A layer refers to a track entry."
+  },
+  {
+    "file": "invalid/empty_layer.stlr",
+    "stage": "open",
+    "why": "A picture layer with width 0."
+  },
+  {
+    "file": "invalid/crop_out_of_range.stlr",
+    "stage": "open",
+    "why": "A crop window outside the picture."
+  },
+  {
+    "file": "invalid/bad_colour.stlr",
+    "stage": "open",
+    "why": "A colour that is not #RRGGBB."
+  },
+  {
+    "file": "invalid/unknown_feature.stlr",
+    "stage": "open",
+    "why": "req lists a drawing feature the decoder does not have."
+  },
+  {
+    "file": "invalid/track_without_entry.stlr",
+    "stage": "open",
+    "why": "A track whose id has no trak entry."
+  },
+  {
+    "file": "invalid/picture_too_large.stlr",
+    "stage": "render",
+    "why": "A PNG whose header claims 20000 × 1 pixels: refused before decoding."
+  },
+  {
+    "file": "invalid/picture_corrupt.stlr",
+    "stage": "render",
+    "why": "A picture entry whose bytes are not a valid file of its kind."
+  }
+]

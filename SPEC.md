@@ -73,6 +73,7 @@ the file instead of drawing it wrong.
 - Check every `offset + length` against the file size before reading; reject on overflow.
 - Reject an index with `4 + count × 24 > chunk length`, or without id 0.
 - Bound the decompressed timeline: reject above 16 MiB (zlib bombs).
+- Reject a `visual.dur` above 86 400 s (24 hours), so frame counts stay bounded.
 - Bound picture dimensions before decoding: reject above 16384 × 16384 or above 64 MiB of decoded RGBA per picture.
 - Treat every string, number and reference in the timeline as untrusted (missing ids, negative sizes, NaN).
 
@@ -222,7 +223,7 @@ and WebVTT or SubRip for subtitles. All of these play on Android 6 and in every 
 
 ## 6. Conformance
 
-The `conformance/` folder (added with the reference implementation) holds `.stlr` files and, per file:
+The [`conformance/`](conformance/README.md) folder holds `.stlr` files and, per file:
 - the expected timeline after parsing;
 - the expected draw list at listed times (picture ids, source and destination rectangles, opacities, rectangles);
 - reference frames; a conforming renderer matches them at 45 dB PSNR or better;

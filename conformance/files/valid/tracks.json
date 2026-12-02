@@ -1,0 +1,152 @@
+{
+  "about": "Audio, subtitle and attachment tracks stored unchanged; chapters; metadata.",
+  "captions": [],
+  "entries": [
+    {
+      "id": 0,
+      "kind": "TIME",
+      "length": 290
+    },
+    {
+      "id": 2,
+      "kind": "webp",
+      "length": 76
+    },
+    {
+      "id": 20,
+      "kind": "trak",
+      "length": 39
+    },
+    {
+      "id": 21,
+      "kind": "trak",
+      "length": 7
+    },
+    {
+      "id": 22,
+      "kind": "trak",
+      "length": 38
+    },
+    {
+      "id": 23,
+      "kind": "trak",
+      "length": 87
+    }
+  ],
+  "faststart": true,
+  "frame_count": 50,
+  "frames": [
+    {
+      "frame": {
+        "base": {
+          "bg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "draws": [
+          {
+            "dst": [
+              0.0,
+              0.0,
+              64.0,
+              36.0
+            ],
+            "id": 2,
+            "layer": 0,
+            "opacity": 1.0,
+            "src": [
+              0.0,
+              0.0,
+              1.0,
+              1.0
+            ],
+            "type": "picture"
+          }
+        ],
+        "scene": 0
+      },
+      "next_change": null,
+      "t": 1.0
+    }
+  ],
+  "runs": [
+    [
+      0,
+      50
+    ]
+  ],
+  "tier": 1,
+  "timeline": {
+    "chapters": [
+      {
+        "t": 0.0,
+        "title": "Start"
+      },
+      {
+        "t": 1.0,
+        "title": "End"
+      }
+    ],
+    "meta": {
+      "author": "conformance",
+      "title": "Tracks"
+    },
+    "tracks": [
+      {
+        "default": true,
+        "id": 20,
+        "lang": "en",
+        "mime": "audio/mp4",
+        "start": 0.5,
+        "type": "audio"
+      },
+      {
+        "id": 21,
+        "lang": "hi",
+        "mime": "audio/ogg; codecs=opus",
+        "title": "Hindi",
+        "type": "audio"
+      },
+      {
+        "id": 22,
+        "lang": "en",
+        "mime": "text/vtt",
+        "type": "subtitles"
+      },
+      {
+        "id": 23,
+        "mime": "image/png",
+        "role": "cover",
+        "type": "attachment"
+      }
+    ],
+    "v": 2,
+    "visual": {
+      "bg": "#000000",
+      "canvas": [
+        64,
+        36
+      ],
+      "dur": 2.0,
+      "fps": 25.0,
+      "scenes": [
+        {
+          "layers": [
+            {
+              "a": 2,
+              "h": 36.0,
+              "w": 64.0,
+              "x": 0.0,
+              "y": 0.0
+            }
+          ],
+          "t0": 0.0,
+          "t1": 2.0
+        }
+      ]
+    }
+  },
+  "version": 2
+}

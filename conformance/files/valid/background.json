@@ -1,0 +1,81 @@
+{
+  "about": "No scenes: every frame is the background colour, also before and after scenes.",
+  "captions": [],
+  "entries": [
+    {
+      "id": 0,
+      "kind": "TIME",
+      "length": 84
+    }
+  ],
+  "faststart": true,
+  "frame_count": 10,
+  "frames": [
+    {
+      "frame": {
+        "base": {
+          "bg": [
+            32,
+            48,
+            64
+          ]
+        },
+        "draws": [],
+        "scene": null
+      },
+      "next_change": null,
+      "t": 0.0
+    },
+    {
+      "frame": {
+        "base": {
+          "bg": [
+            32,
+            48,
+            64
+          ]
+        },
+        "draws": [],
+        "scene": null
+      },
+      "next_change": null,
+      "t": 0.5
+    },
+    {
+      "frame": {
+        "base": {
+          "bg": [
+            32,
+            48,
+            64
+          ]
+        },
+        "draws": [],
+        "scene": null
+      },
+      "next_change": null,
+      "t": 0.99
+    }
+  ],
+  "runs": [
+    [
+      0,
+      10
+    ]
+  ],
+  "tier": 1,
+  "timeline": {
+    "v": 2,
+    "visual": {
+      "bg": "#203040",
+      "canvas": [
+        64,
+        36
+      ],
+      "dur": 1.0,
+      "fps": 10.0,
+      "scenes": []
+    }
+  },
+  "version": 2
+}

@@ -1,0 +1,268 @@
+{
+  "about": "A version 1 (prototype) file: one soundtrack, captions inside the timeline, fades timed from the scene start.",
+  "captions": [
+    {
+      "cues": [
+        [
+          0.0,
+          1.0,
+          "First"
+        ],
+        [
+          1.0,
+          2.0,
+          "Second"
+        ]
+      ],
+      "lang": "en"
+    }
+  ],
+  "entries": [
+    {
+      "id": 0,
+      "kind": "TIME",
+      "length": 180
+    },
+    {
+      "id": 1,
+      "kind": "jpg",
+      "length": 655
+    },
+    {
+      "id": 3,
+      "kind": "png",
+      "length": 103
+    },
+    {
+      "id": 9,
+      "kind": "m4a",
+      "length": 9
+    }
+  ],
+  "faststart": true,
+  "frame_count": 20,
+  "frames": [
+    {
+      "frame": {
+        "base": {
+          "bg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "draws": [
+          {
+            "dst": [
+              0.0,
+              0.0,
+              64.0,
+              36.0
+            ],
+            "id": 1,
+            "layer": 0,
+            "opacity": 1.0,
+            "src": [
+              0.0,
+              0.0,
+              1.0,
+              1.0
+            ],
+            "type": "picture"
+          }
+        ],
+        "scene": 0
+      },
+      "next_change": 0.5,
+      "t": 0.25
+    },
+    {
+      "frame": {
+        "base": {
+          "bg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "draws": [
+          {
+            "dst": [
+              0.0,
+              0.0,
+              64.0,
+              36.0
+            ],
+            "id": 1,
+            "layer": 0,
+            "opacity": 1.0,
+            "src": [
+              0.0,
+              0.0,
+              1.0,
+              1.0
+            ],
+            "type": "picture"
+          },
+          {
+            "dst": [
+              20.0,
+              4.0,
+              24.0,
+              24.0
+            ],
+            "id": 3,
+            "layer": 1,
+            "opacity": 0.75,
+            "src": [
+              0.0,
+              0.0,
+              1.0,
+              1.0
+            ],
+            "type": "picture"
+          }
+        ],
+        "scene": 0
+      },
+      "next_change": 0.85,
+      "t": 0.75
+    },
+    {
+      "frame": {
+        "base": {
+          "bg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "draws": [
+          {
+            "dst": [
+              0.0,
+              0.0,
+              64.0,
+              36.0
+            ],
+            "id": 1,
+            "layer": 0,
+            "opacity": 1.0,
+            "src": [
+              0.0,
+              0.0,
+              1.0,
+              1.0
+            ],
+            "type": "picture"
+          },
+          {
+            "dst": [
+              20.0,
+              4.0,
+              24.0,
+              24.0
+            ],
+            "id": 3,
+            "layer": 1,
+            "opacity": 1.0,
+            "src": [
+              0.0,
+              0.0,
+              1.0,
+              1.0
+            ],
+            "type": "picture"
+          }
+        ],
+        "scene": 0
+      },
+      "next_change": 1.5,
+      "t": 1.25
+    }
+  ],
+  "runs": [
+    [
+      0,
+      5
+    ],
+    [
+      5,
+      1
+    ],
+    [
+      6,
+      1
+    ],
+    [
+      7,
+      1
+    ],
+    [
+      8,
+      1
+    ],
+    [
+      9,
+      1
+    ],
+    [
+      10,
+      5
+    ],
+    [
+      15,
+      5
+    ]
+  ],
+  "tier": 1,
+  "timeline": {
+    "tracks": [
+      {
+        "default": true,
+        "id": 9,
+        "mime": "audio/mp4",
+        "start": 0.5,
+        "type": "audio"
+      }
+    ],
+    "v": 2,
+    "visual": {
+      "bg": "#000000",
+      "canvas": [
+        64,
+        36
+      ],
+      "dur": 2.0,
+      "fps": 10.0,
+      "scenes": [
+        {
+          "layers": [
+            {
+              "a": 1,
+              "h": 36.0,
+              "w": 64.0,
+              "x": 0.0,
+              "y": 0.0
+            },
+            {
+              "a": 3,
+              "fi": 1.0,
+              "h": 24.0,
+              "t": [
+                0.5,
+                1.5
+              ],
+              "w": 24.0,
+              "x": 20.0,
+              "y": 4.0
+            }
+          ],
+          "t0": 0.0,
+          "t1": 2.0
+        }
+      ]
+    }
+  },
+  "version": 1
+}

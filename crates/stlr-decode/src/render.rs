@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use stlr_format::{Kind, Layer, Source};
 
-use crate::{Base, Decoder, Draw, Error, Result};
+use crate::{Base, Decoder, Draw, Error, Frame, Result};
 
 /// Largest picture side accepted (SPEC 1.5).
 pub const MAX_PICTURE_SIDE: u32 = 16384;
@@ -392,7 +392,7 @@ impl Rgb {
 
 // ------------------------------------------------------------------ renderer
 
-type SizedKey = (u32, u32, u32, [u64; 4]);
+type SizedKey = (u32, u32, u32, [u64; 4], [u32; 4]);
 
 /// Draws finished frames. Keeps decoded and resized pictures in a cache with a byte budget.
 pub struct Renderer {
@@ -452,18 +452,31 @@ impl Renderer {
     /// The finished RGB frame at time `t`.
     pub fn render<S: Source>(&mut self, dec: &mut Decoder<S>, t: f64) -> Result<Rgb> {
         let [w, h] = dec.timeline().visual.canvas;
-        let frame = dec.frame_at(t);
-        let mut canvas = match frame.base {
-            Base::Background(c) => Rgb::new(w, h, c),
-            Base::PreviousFrame { at } => match &self.previous {
-                Some((k, img)) if *k == at.to_bits() => img.clone(),
-                _ => {
-                    let img = self.render(dec, at)?;
-                    self.previous = Some((at.to_bits(), img.clone()));
-                    img
-                }
-            },
+        // A cross-fade starts from the previous scene's last frame, which may itself be mid-fade. Follow that chain
+        // back to a frame drawn on the background (in a loop: a file can chain thousands of fades), then draw forward.
+        let mut chain = vec![dec.frame_at(t)];
+        let mut canvas = loop {
+            match chain[chain.len() - 1].base {
+                Base::Background(c) => break Rgb::new(w, h, c),
+                Base::PreviousFrame { at } => match &self.previous {
+                    Some((k, img)) if *k == at.to_bits() => break img.clone(),
+                    _ => chain.push(dec.frame_at(at)), // `at` is in an earlier scene, so this ends
+                },
+            }
         };
+        for i in (0..chain.len()).rev() {
+            self.draw(dec, &chain[i], &mut canvas)?;
+            if i == 1 {
+                if let Base::PreviousFrame { at } = chain[0].base {
+                    self.previous = Some((at.to_bits(), canvas.clone()));
+                }
+            }
+        }
+        Ok(canvas)
+    }
+
+    fn draw<S: Source>(&mut self, dec: &mut Decoder<S>, frame: &Frame, canvas: &mut Rgb) -> Result<()> {
+        let (cw, ch) = (f64::from(canvas.width), f64::from(canvas.height));
         for d in &frame.draws {
             match *d {
                 Draw::Rect { dst, color, stroke, .. } => canvas.rect(dst, color, stroke),
@@ -474,23 +487,39 @@ impl Renderer {
                     dst,
                     opacity,
                 } => {
-                    let (dw, dh) = (dst[2].round().max(1.0) as u32, dst[3].round().max(1.0) as u32);
+                    // Placed at rounded coordinates and size; only the part that lands on the canvas is resampled.
+                    // Each output pixel keeps its filter centre and scale, so clipping does not change any pixel,
+                    // and a huge layer costs no more than the canvas.
+                    let (x, y) = (dst[0].round(), dst[1].round());
+                    let (dw, dh) = (dst[2].round().max(1.0), dst[3].round().max(1.0));
+                    let (c0, c1) = ((-x).max(0.0), dw.min(cw - x));
+                    let (r0, r1) = ((-y).max(0.0), dh.min(ch - y));
+                    if c1 <= c0 || r1 <= r0 {
+                        continue;
+                    }
                     let moving = frame
                         .scene
                         .and_then(|s| dec.timeline().visual.scenes[s].layers.get(layer))
                         .is_some_and(|l| matches!(l, Layer::Picture(p) if p.to.is_some() || p.crop1.is_some()));
-                    let key = (id, dw, dh, src.map(f64::to_bits));
+                    let clip = [c0, r0, c1, r1].map(|v| v as u32);
+                    let key = (id, dw as u32, dh as u32, src.map(f64::to_bits), clip);
                     let sized = match self.sized.get(&key) {
                         Some(p) => p.clone(),
                         None => {
                             let pic = self.picture(dec, id)?;
-                            let full = src == [0.0, 0.0, 1.0, 1.0];
-                            let sized = if full && pic.width == dw && pic.height == dh {
+                            let whole = c0 == 0.0 && r0 == 0.0 && c1 == dw && r1 == dh;
+                            let sized = if whole
+                                && src == [0.0, 0.0, 1.0, 1.0]
+                                && f64::from(pic.width) == dw
+                                && f64::from(pic.height) == dh
+                            {
                                 pic
                             } else {
                                 let (pw, ph) = (f64::from(pic.width), f64::from(pic.height));
-                                let bx = [src[0] * pw, src[1] * ph, (src[0] + src[2]) * pw, (src[1] + src[3]) * ph];
-                                Arc::new(resize(&pic, bx, dw as usize, dh as usize))
+                                let (sx, sy) = (src[2] * pw / dw, src[3] * ph / dh); // source pixels per output pixel
+                                let (bx0, by0) = (src[0] * pw, src[1] * ph);
+                                let bx = [bx0 + c0 * sx, by0 + r0 * sy, bx0 + c1 * sx, by0 + r1 * sy];
+                                Arc::new(resize(&pic, bx, (c1 - c0) as usize, (r1 - r0) as usize))
                             };
                             if !moving {
                                 self.remember(sized.pixels.len());
@@ -499,10 +528,10 @@ impl Renderer {
                             sized
                         }
                     };
-                    canvas.paste(&sized, dst[0].round() as i64, dst[1].round() as i64, opacity);
+                    canvas.paste(&sized, (x + c0) as i64, (y + r0) as i64, opacity);
                 }
             }
         }
-        Ok(canvas)
+        Ok(())
     }
 }

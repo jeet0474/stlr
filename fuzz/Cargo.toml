@@ -1,0 +1,42 @@
+[package]
+name = "stlr-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Run with cargo-fuzz on Linux or macOS (nightly Rust):
+#   cargo install cargo-fuzz
+#   cargo +nightly fuzz run open fuzz/corpus/open -- -max_total_time=300
+# Seed corpora from conformance/files/valid (CI does this).
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+stlr-conformance = { path = "../conformance" }
+stlr-decode = { path = "../crates/stlr-decode" }
+
+# Not part of the main workspace: it needs nightly Rust and libFuzzer.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "open"
+path = "fuzz_targets/open.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "timeline"
+path = "fuzz_targets/timeline.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "picture"
+path = "fuzz_targets/picture.rs"
+test = false
+doc = false
+bench = false

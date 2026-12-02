@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["crates/stlr-format", "crates/stlr-decode", "crates/stlr-encode", "crates/stlr-capi", "crates/stlr-cli", "crates/stlr-wasm"]
+exclude = ["fuzz"]
+members = ["conformance", "crates/stlr-format", "crates/stlr-decode", "crates/stlr-encode", "crates/stlr-capi", "crates/stlr-cli", "crates/stlr-wasm"]
 
 [workspace.package]
 version = "0.1.0"

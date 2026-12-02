@@ -1,0 +1,92 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 3 * * *"   # nightly: longer fuzzing runs
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Format
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo fmt --all --check
+      - name: Lint
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Rust tests (includes conformance and a mutation run)
+        run: cargo test --workspace --release
+      - name: Longer mutation run
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo test --release -p stlr-conformance --test robustness
+        env:
+          STLR_MUTATIONS: "200000"
+      - name: Python binding
+        shell: bash
+        run: python bindings/python/test_stlr.py
+      - name: C interface
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          gcc -std=c99 -Wall -Werror -I crates/stlr-capi/include crates/stlr-capi/tests/c/smoke.c -L target/release -lstlr -o target/release/smoke
+          LD_LIBRARY_PATH=target/release target/release/smoke conformance/files/valid/tracks.stlr
+      - name: WebAssembly build and conformance
+        shell: bash
+        run: |
+          cargo build --profile wasm --target wasm32-unknown-unknown -p stlr-wasm
+          node bindings/js/build.js
+          node bindings/js/conformance.js
+
+  fuzz:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [open, timeline, picture]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+      - name: Seed corpus
+        run: |
+          mkdir -p fuzz/corpus/${{ matrix.target }}
+          case ${{ matrix.target }} in
+            open) cp conformance/files/valid/*.stlr conformance/files/invalid/*.stlr fuzz/corpus/open/ ;;
+            timeline) for f in conformance/files/valid/*.json; do python3 -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1]))['timeline']))" "$f" | sed 's/^/\x00/' > "fuzz/corpus/timeline/$(basename "$f")"; done ;;
+            picture)   # first byte picks the kind: 0 JPEG, 1 PNG, 2 WebP
+              { printf '\x00'; cat crates/stlr-decode/tests/data/quad.jpg; } > fuzz/corpus/picture/jpg
+              { printf '\x01'; cat crates/stlr-decode/tests/data/quad_palette.png; } > fuzz/corpus/picture/png
+              { printf '\x02'; cat crates/stlr-decode/tests/data/quad.webp; } > fuzz/corpus/picture/webp ;;
+          esac
+      - name: Fuzz (5 minutes; 30 minutes nightly)
+        run: |
+          secs=300
+          if [ "${{ github.event_name }}" = "schedule" ]; then secs=1800; fi
+          cargo fuzz run ${{ matrix.target }} fuzz/corpus/${{ matrix.target }} -- \
+            -max_total_time=$secs -timeout=10 -rss_limit_mb=2048
+      - name: Keep crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-${{ matrix.target }}-artifacts
+          path: fuzz/artifacts/

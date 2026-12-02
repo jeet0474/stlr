@@ -9,7 +9,7 @@ use std::io::Cursor;
 use std::sync::{Mutex, MutexGuard};
 
 use serde_json::{json, Value};
-use stlr_decode::{Base, Decoder, Draw};
+use stlr_decode::Decoder;
 
 type Dec = Decoder<Cursor<Vec<u8>>>;
 
@@ -133,37 +133,7 @@ pub extern "C" fn stlr_entry(h: u32, id: u32) -> i32 {
 /// The draw list at time `t` as JSON: `{scene, base: {bg: [r,g,b]} | {prev: t}, draws: [...]}`.
 #[no_mangle]
 pub extern "C" fn stlr_frame(h: u32, t: f64) -> i32 {
-    let v = with(h, |d| {
-        let f = d.frame_at(t);
-        let base = match f.base {
-            Base::Background(c) => json!({"bg": c}),
-            Base::PreviousFrame { at } => json!({"prev": at}),
-        };
-        let draws: Vec<Value> = f
-            .draws
-            .iter()
-            .map(|x| match *x {
-                Draw::Picture {
-                    id,
-                    layer,
-                    src,
-                    dst,
-                    opacity,
-                } => {
-                    json!({"type": "picture", "id": id, "layer": layer, "src": src, "dst": dst, "opacity": opacity})
-                }
-                Draw::Rect {
-                    layer,
-                    dst,
-                    color,
-                    stroke,
-                } => {
-                    json!({"type": "rect", "layer": layer, "dst": dst, "color": color, "stroke": stroke})
-                }
-            })
-            .collect();
-        json!({"scene": f.scene, "base": base, "draws": draws})
-    });
+    let v = with(h, |d| d.frame_at(t).to_json());
     match v {
         Some(v) => out(v.to_string().into_bytes()),
         None => fail("bad handle".into()),

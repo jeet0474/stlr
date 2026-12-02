@@ -14,6 +14,7 @@ render = ["dep:jpeg-decoder", "dep:png", "dep:image-webp"]
 
 [dependencies]
 stlr-format = { path = "../stlr-format" }
+serde_json.workspace = true
 jpeg-decoder = { workspace = true, optional = true }
 png = { workspace = true, optional = true }
 image-webp = { workspace = true, optional = true }
