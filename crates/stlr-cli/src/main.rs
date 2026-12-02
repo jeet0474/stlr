@@ -1,5 +1,6 @@
 //! `stlr` command-line tool.
 //!
+//!   stlr build  PROJECT.json OUT.stlr
 //!   stlr info   FILE.stlr
 //!   stlr frame  FILE.stlr SECONDS OUT.png
 //!   stlr to-mp4 FILE.stlr OUT.mp4 [--crf 23] [--vfr] [--threads N] [--ffmpeg PATH]
@@ -21,6 +22,7 @@ type Res<T> = Result<T, Box<dyn std::error::Error>>;
 type FileDecoder = Decoder<File>;
 
 const USAGE: &str = "usage:
+  stlr build  PROJECT.json OUT.stlr      (format: docs/PROJECT.md)
   stlr info   FILE.stlr
   stlr frame  FILE.stlr SECONDS OUT.png
   stlr to-mp4 FILE.stlr OUT.mp4 [--crf 23] [--vfr] [--threads N] [--ffmpeg PATH]";
@@ -28,6 +30,7 @@ const USAGE: &str = "usage:
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
+        Some("build") if args.len() == 3 => build(&args[1], &args[2]),
         Some("info") if args.len() == 2 => info(&args[1]),
         Some("frame") if args.len() == 4 => frame(&args[1], &args[2], &args[3]),
         Some("to-mp4") if args.len() >= 3 => to_mp4(&args[1], &args[2], &args[3..]),
@@ -41,6 +44,21 @@ fn main() {
 
 fn open(path: &str) -> Res<FileDecoder> {
     Ok(Decoder::open(File::open(path).map_err(|e| format!("{path}: {e}"))?).map_err(|e| format!("{path}: {e}"))?)
+}
+
+fn build(project: &str, out: &str) -> Res<()> {
+    let started = std::time::Instant::now();
+    let b = stlr_encode::project::load(project)?;
+    let st = b.stats;
+    let size = b.write_file(out)?;
+    eprintln!(
+        "{out}: {size} bytes, {} pictures stored for {} uses ({} near-duplicates merged) in {:.1} s",
+        st.stored,
+        st.references,
+        st.near_duplicates,
+        started.elapsed().as_secs_f64()
+    );
+    Ok(())
 }
 
 fn info(path: &str) -> Res<()> {

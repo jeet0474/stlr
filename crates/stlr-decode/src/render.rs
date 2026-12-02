@@ -138,6 +138,15 @@ fn lanczos(x: f64) -> f64 {
     }
 }
 
+fn bilinear(x: f64) -> f64 {
+    let x = x.abs();
+    if x < 1.0 {
+        1.0 - x
+    } else {
+        0.0
+    }
+}
+
 fn bicubic(x: f64) -> f64 {
     const A: f64 = -0.5;
     let x = x.abs();
@@ -150,9 +159,24 @@ fn bicubic(x: f64) -> f64 {
     }
 }
 
+/// Resampling filter (the same kernels as PIL).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Filter {
+    /// Triangle, support 1.
+    Bilinear,
+    /// Cubic, a = -0.5, support 2.
+    Bicubic,
+    /// Lanczos-3.
+    Lanczos,
+}
+
 /// Per output pixel: first input index and normalised weights.
-fn coefficients(in_size: usize, in0: f64, in1: f64, out_size: usize, enlarge: bool) -> Vec<(usize, Vec<f64>)> {
-    let (filter, support): (fn(f64) -> f64, f64) = if enlarge { (bicubic, 2.0) } else { (lanczos, 3.0) };
+fn coefficients(in_size: usize, in0: f64, in1: f64, out_size: usize, filter: Filter) -> Vec<(usize, Vec<f64>)> {
+    let (filter, support): (fn(f64) -> f64, f64) = match filter {
+        Filter::Bilinear => (bilinear, 1.0),
+        Filter::Bicubic => (bicubic, 2.0),
+        Filter::Lanczos => (lanczos, 3.0),
+    };
     let scale = (in1 - in0) / out_size as f64;
     let fscale = scale.max(1.0);
     let support = support * fscale;
@@ -177,11 +201,18 @@ fn clip8(v: f64) -> u8 {
     (v + 0.5).floor().clamp(0.0, 255.0) as u8
 }
 
-/// Resize the source window `bx = [x0, y0, x1, y1]` (picture pixels) of `p` to `w x h`.
+/// Resize the source window `bx = [x0, y0, x1, y1]` (picture pixels) of `p` to `w x h` the way players do:
+/// Lanczos when shrinking or mildly enlarging, bicubic when enlarging 2x or more.
 fn resize(p: &Picture, bx: [f64; 4], w: usize, h: usize) -> Picture {
+    let enlarge = w as f64 / (bx[2] - bx[0]) >= 2.0 || h as f64 / (bx[3] - bx[1]) >= 2.0;
+    resample(p, bx, w, h, if enlarge { Filter::Bicubic } else { Filter::Lanczos })
+}
+
+/// Resize the source window `bx = [x0, y0, x1, y1]` (picture pixels, fractional allowed) of `p` to `w x h`
+/// with `filter`. Two separable passes rounded to 8 bits in between, alpha premultiplied while filtering (as PIL).
+pub fn resample(p: &Picture, bx: [f64; 4], w: usize, h: usize, filter: Filter) -> Picture {
     let ch = p.channels as usize;
     let (iw, ih) = (p.width as usize, p.height as usize);
-    let enlarge = w as f64 / (bx[2] - bx[0]) >= 2.0 || h as f64 / (bx[3] - bx[1]) >= 2.0;
     // straight alpha -> premultiplied for filtering, as PIL does
     let src: Vec<u8> = if ch == 4 {
         p.pixels
@@ -198,8 +229,8 @@ fn resize(p: &Picture, bx: [f64; 4], w: usize, h: usize) -> Picture {
     } else {
         p.pixels.clone()
     };
-    let hc = coefficients(iw, bx[0], bx[2], w, enlarge);
-    let vc = coefficients(ih, bx[1], bx[3], h, enlarge);
+    let hc = coefficients(iw, bx[0], bx[2], w, filter);
+    let vc = coefficients(ih, bx[1], bx[3], h, filter);
     let need_h = w != iw || bx[0] != 0.0 || bx[2] != iw as f64;
     let need_v = h != ih || bx[1] != 0.0 || bx[3] != ih as f64;
     let (y_first, y_last) = if need_v {
@@ -255,7 +286,9 @@ fn resize(p: &Picture, bx: [f64; 4], w: usize, h: usize) -> Picture {
         for c in out.chunks_exact_mut(4) {
             let a = u32::from(c[3]);
             for v in &mut c[..3] {
-                *v = (u32::from(*v) * 255 + a / 2).checked_div(a).map_or(0, |x| x.min(255) as u8);
+                *v = (u32::from(*v) * 255 + a / 2)
+                    .checked_div(a)
+                    .map_or(0, |x| x.min(255) as u8);
             }
         }
     }

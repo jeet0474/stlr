@@ -8,7 +8,7 @@ The Python prototype (kept outside this repository) is the test oracle until the
 | 1 | `stlr-format`: container read/write, timeline types, validation | Round-trips prototype files; rejects every damaged file the prototype rejects | **done** |
 | 2 | `stlr-decode` L1 + L2, `stlr-capi`, `stlr-py` | Prototype tests pass against the Rust core; draw lists and frame runs match | **done** |
 | 3 | `stlr-decode` L3 (pure-Rust JPEG/PNG/WebP), `stlr to-mp4` | Frames match the prototype at 45 dB PSNR or better | **done** |
-| 4 | `stlr-encode`, project JSON, `stlr build` | Same pictures stored as the prototype; benchmark sizes reproduce | |
+| 4 | `stlr-encode`, project JSON, `stlr build` | Same pictures stored as the prototype; benchmark sizes reproduce | **done** |
 | 5 | `stlr-wasm`, web player switched to it | Web player test suite passes | |
 | 6 | `stlr-jni` (Android, API 23), `conformance/`, fuzzing in CI | Plays on an Android 6 emulator; fuzzers run clean | |
 | 7 | Integrations, ffmpeg first | `ffplay file.stlr` plays | |
@@ -65,3 +65,16 @@ The Python prototype (kept outside this repository) is the test oracle until the
 - Prototype cross-check (outside the repository): frames from all 26 prototype files, worst 54.7 dB, median 65 dB;
   slides, screenshots and cards are pixel-identical. MP4 export: audio byte-identical to the stored track; a 3.3-minute
   animated 1080p explainer exports in 71 s on 16 threads (5,937 distinct frames).
+
+## Phase 4 notes
+
+- `stlr-encode`: `Builder` (`picture`, `layer`, `rect`, `scene`, `add_track`, `chapter`, `write_file`). Exact dedup on
+  decoded pixels, perceptual dedup (dHash + 8x8 block check), tier sizing including the deepest zoom, JPEG/WebP
+  pass-through, lossless WebP vs JPEG choice, EXIF orientation applied, first-use order, pictures encoded on all cores.
+- Encoders: libwebp (lossless) and mozjpeg in baseline mode, which gives the same bytes as libjpeg-turbo. mozjpeg's
+  trellis mode crashed on grainy 1080p pictures, so it is off.
+- Project JSON ([PROJECT.md](PROJECT.md)) and `stlr build`.
+- Tests: 7 encoder tests (storage choice, sizing per tier and zoom, dedup, timeline and tracks, project JSON).
+- Prototype cross-check (outside the repository) on all five benchmark videos: the same pictures, the same kinds and
+  the same order; picture bytes within 0.2%; frames identical (photos 46 dB, from re-encoding downscaled photos).
+- Not yet: the encoder in the C interface and Python binding (they use the project JSON and CLI for now).

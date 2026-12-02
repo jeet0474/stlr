@@ -1,0 +1,19 @@
+[package]
+name = "stlr-encode"
+description = "STLR encoder: stores each unique picture once, at the size it is shown, plus a timeline"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+stlr-format = { path = "../stlr-format" }
+stlr-decode = { path = "../stlr-decode" }
+serde.workspace = true
+serde_json.workspace = true
+mozjpeg.workspace = true
+libwebp-sys.workspace = true
+
+[dev-dependencies]
+png.workspace = true

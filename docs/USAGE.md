@@ -9,11 +9,13 @@ cargo build --release          # library, C interface (target/release/stlr.dll |
 cargo test                     # all tests
 ```
 
+`build` encodes pictures with libwebp and mozjpeg, compiled from source by cargo (needs a C compiler).
 `to-mp4` also needs [ffmpeg](https://ffmpeg.org) on the `PATH` (or `--ffmpeg PATH`, or `FFMPEG_PATH`).
 
 ## Command line
 
 ```sh
+stlr build  project.json video.stlr       # make a file (format: PROJECT.md)
 stlr info   video.stlr                    # what the file contains
 stlr frame  video.stlr 12.5 frame.png     # one finished frame as PNG
 stlr to-mp4 video.stlr video.mp4          # H.264 MP4, CRF 23, 30 fps grid
@@ -24,6 +26,19 @@ stlr to-mp4 video.stlr video.mp4 --vfr    # variable frame rate: smallest MP4 fo
 Subtitle tracks become MP4 text tracks with their language. Options: `--crf N`, `--threads N`, `--ffmpeg PATH`.
 
 ## Rust
+
+Encoding:
+
+```rust
+use stlr_encode::{Builder, Input, LayerOpts};
+
+let mut b = Builder::new([1920, 1080], 30.0, 1);                 // canvas, fps, tier
+let slide = b.layer(Input::file("slide1.png")?, 0.0, 0.0, 1920.0, 1080.0, LayerOpts::default())?;
+b.scene(0.0, 12.5, vec![slide]);
+b.write_file("talk.stlr")?;
+```
+
+Decoding:
 
 ```rust
 use std::fs::File;

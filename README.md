@@ -26,13 +26,14 @@ than MP4 for photos.
 
 ## Status
 
-In development. The Rust decoder is done: draw lists, finished frames, C interface, Python binding, and
-`stlr to-mp4`. The encoder is next. See [Usage](docs/USAGE.md) to build and try it.
+In development. The Rust decoder (draw lists, finished frames, C interface, Python binding) and encoder
+(`stlr build` from a [project JSON](docs/PROJECT.md)) are done, plus `stlr to-mp4`. See [Usage](docs/USAGE.md) to build and try it.
 Build and test with `cargo test` (Rust 1.75 or newer).
 
 | Document | What it covers |
 |---|---|
 | [Usage](docs/USAGE.md) | Build, command line, Rust, C and Python examples |
+| [Project JSON](docs/PROJECT.md) | Describe a video by picture paths and build it with `stlr build` |
 | [How it works](docs/HOW-IT-WORKS.md) | The idea, what a file contains, how a player draws a frame |
 | [Benchmarks](docs/BENCHMARKS.md) | All measurements with charts, method, where STLR wins and where it does not |
 | [Use cases](docs/USE-CASES.md) | Which videos fit, which do not |

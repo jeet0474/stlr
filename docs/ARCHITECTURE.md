@@ -27,7 +27,7 @@ crates/
   stlr-jni      Android library (AAR) with a Kotlin API, minSdk 23
   stlr-wasm     browsers and Node
   stlr-py       Python package (decode + encode); today: bindings/python, a ctypes wrapper over stlr-capi
-  stlr-cli      `stlr info | frame | to-mp4` today; `build` arrives with the encoder
+  stlr-cli      `stlr build | info | frame | to-mp4`
 integrations/   thin plugins for existing players (after the core is done)
 conformance/    test files + expected results for any implementation
 ```
@@ -111,7 +111,8 @@ something else is the job of the caller or the CLI (which uses ffmpeg when asked
 | Editors, generators, no code | a documented **project JSON** (pictures by path, scenes, layers, tracks) → `stlr build project.json out.stlr` |
 | Anything that only plays MP4 | `stlr to-mp4` (renders through L3 and pipes frames to ffmpeg; tracks are copied unchanged) |
 
-Image encoding uses mature libraries (libwebp, mozjpeg) in the encoder only; the decoder stays pure Rust.
+Image encoding uses mature libraries (libwebp, mozjpeg in baseline mode) in the encoder only; the decoder stays pure
+Rust. The project JSON format is in [PROJECT.md](PROJECT.md).
 
 ## Integrations (after the core)
 

@@ -1,6 +1,6 @@
 [package]
 name = "stlr-cli"
-description = "stlr command-line tool: info, frame, to-mp4"
+description = "stlr command-line tool: build, info, frame, to-mp4"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,4 +13,5 @@ path = "src/main.rs"
 
 [dependencies]
 stlr-decode = { path = "../stlr-decode" }
+stlr-encode = { path = "../stlr-encode" }
 png.workspace = true
