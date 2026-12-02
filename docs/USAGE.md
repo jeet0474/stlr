@@ -89,6 +89,30 @@ stlr_close(d);
 
 Link with `-lstlr`. A complete example is [`crates/stlr-capi/tests/c/smoke.c`](../crates/stlr-capi/tests/c/smoke.c).
 
+## JavaScript (browsers, Node)
+
+The decoder compiled to WebAssembly, in one script file that also works when a page is opened from `file://`:
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo build --profile wasm --target wasm32-unknown-unknown -p stlr-wasm
+node bindings/js/build.js                 # writes bindings/js/dist/stlr.js (module embedded, about 330 KB)
+```
+
+```html
+<script src="stlr.js"></script>
+<script>
+  const d = await STLR.Decoder.open(await file.arrayBuffer());
+  const v = d.timeline.visual;                                   // canvas, fps, dur, scenes
+  const pic = await createImageBitmap(new Blob([d.entry(1)]));   // the browser decodes pictures and audio
+  const f = d.frame(12.5);    // {scene, base: {bg: [r, g, b]} | {prev: t}, draws: [{type: "picture", id, src, dst, opacity} | {type: "rect", dst, color, stroke}]}
+  d.nextChange(12.5);         // redraw only then
+</script>
+```
+
+`src` is the part of the picture to draw, as fractions of its width and height: pass `src[0] * pic.width`, and so on, to
+`drawImage`. A `prev` base means a cross-fade: draw `d.frame(prev)` first. In Node: `const STLR = require('./stlr.js')`.
+
 ## Python
 
 ```python

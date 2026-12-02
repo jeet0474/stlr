@@ -1,0 +1,16 @@
+[package]
+name = "stlr-wasm"
+description = "STLR decoder (L1 + L2) for browsers and Node, as a plain WebAssembly module"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Browsers decode JPEG/PNG/WebP and audio themselves, so the picture decoders (feature "render") stay out.
+stlr-decode = { path = "../stlr-decode", default-features = false }
+serde_json.workspace = true

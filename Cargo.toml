@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/stlr-format", "crates/stlr-decode", "crates/stlr-encode", "crates/stlr-capi", "crates/stlr-cli"]
+members = ["crates/stlr-format", "crates/stlr-decode", "crates/stlr-encode", "crates/stlr-capi", "crates/stlr-cli", "crates/stlr-wasm"]
 
 [workspace.package]
 version = "0.1.0"
@@ -18,3 +18,12 @@ png = "0.18"
 image-webp = "0.2"
 mozjpeg = { version = "0.10", default-features = false }
 libwebp-sys = "0.14"
+
+# Small WebAssembly build: cargo build --profile wasm --target wasm32-unknown-unknown -p stlr-wasm
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

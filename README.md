@@ -26,8 +26,8 @@ than MP4 for photos.
 
 ## Status
 
-In development. The Rust decoder (draw lists, finished frames, C interface, Python binding) and encoder
-(`stlr build` from a [project JSON](docs/PROJECT.md)) are done, plus `stlr to-mp4`. See [Usage](docs/USAGE.md) to build and try it.
+In development. The Rust decoder (draw lists, finished frames, C interface, Python binding, WebAssembly for
+browsers) and encoder (`stlr build` from a [project JSON](docs/PROJECT.md)) are done, plus `stlr to-mp4`. See [Usage](docs/USAGE.md) to build and try it.
 Build and test with `cargo test` (Rust 1.75 or newer).
 
 | Document | What it covers |

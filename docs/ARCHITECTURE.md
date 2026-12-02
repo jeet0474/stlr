@@ -25,7 +25,7 @@ crates/
   stlr-encode   the encoder                                               depends on stlr-format
   stlr-capi     C interface, stlr.h, pkg-config file                      C, C++, Swift, C#, Go, ffmpeg, VLC, GStreamer
   stlr-jni      Android library (AAR) with a Kotlin API, minSdk 23
-  stlr-wasm     browsers and Node
+  stlr-wasm     browsers and Node: L1 + L2 as a 245 KB WebAssembly module; bindings/js wraps it
   stlr-py       Python package (decode + encode); today: bindings/python, a ctypes wrapper over stlr-capi
   stlr-cli      `stlr build | info | frame | to-mp4`
 integrations/   thin plugins for existing players (after the core is done)
@@ -107,7 +107,7 @@ something else is the job of the caller or the CLI (which uses ffmpeg when asked
 |---|---|
 | Rust | `stlr_encode::Builder` (`picture`, `layer`, `rect`, `scene`, `add_track`, `chapter`, `write`) |
 | Any language | the same through `stlr-capi` |
-| Python, Node | `stlr-py`, `stlr-wasm` |
+| Python, Node | `stlr-py`; `stlr build` (encoding is not in `stlr-wasm`) |
 | Editors, generators, no code | a documented **project JSON** (pictures by path, scenes, layers, tracks) → `stlr build project.json out.stlr` |
 | Anything that only plays MP4 | `stlr to-mp4` (renders through L3 and pipes frames to ffmpeg; tracks are copied unchanged) |
 

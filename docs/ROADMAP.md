@@ -9,7 +9,7 @@ The Python prototype (kept outside this repository) is the test oracle until the
 | 2 | `stlr-decode` L1 + L2, `stlr-capi`, `stlr-py` | Prototype tests pass against the Rust core; draw lists and frame runs match | **done** |
 | 3 | `stlr-decode` L3 (pure-Rust JPEG/PNG/WebP), `stlr to-mp4` | Frames match the prototype at 45 dB PSNR or better | **done** |
 | 4 | `stlr-encode`, project JSON, `stlr build` | Same pictures stored as the prototype; benchmark sizes reproduce | **done** |
-| 5 | `stlr-wasm`, web player switched to it | Web player test suite passes | |
+| 5 | `stlr-wasm`, web player switched to it | Web player test suite passes | **done** |
 | 6 | `stlr-jni` (Android, API 23), `conformance/`, fuzzing in CI | Plays on an Android 6 emulator; fuzzers run clean | |
 | 7 | Integrations, ffmpeg first | `ffplay file.stlr` plays | |
 
@@ -78,3 +78,16 @@ The Python prototype (kept outside this repository) is the test oracle until the
 - Prototype cross-check (outside the repository) on all five benchmark videos: the same pictures, the same kinds and
   the same order; picture bytes within 0.2%; frames identical (photos 46 dB, from re-encoding downscaled photos).
 - Not yet: the encoder in the C interface and Python binding (they use the project JSON and CLI for now).
+
+## Phase 5 notes
+
+- `stlr-wasm`: the decoder without the picture decoders (browsers decode JPEG, PNG, WebP and audio themselves), as
+  plain exported functions with no wasm-bindgen: open, info (timeline, entries, prototype captions), entry bytes,
+  draw list, next change. The module is 245 KB with `--profile wasm`.
+- `bindings/js`: `stlr-decoder.js` (the `STLR.Decoder` wrapper) and `build.js`, which embeds the module into one
+  script, `dist/stlr.js`.
+- The reference web player now uses it for reading, timing and draw lists. Its own JavaScript decoder (container
+  parser, scene rules, fades) is gone; it keeps canvas drawing, Web Audio playback and captions, now also from WebVTT
+  and SubRip tracks.
+- Tests: the native export test; the web player suite (27 checks on prototype files) passes; version 2 files from
+  `stlr build` play with their audio and WebVTT tracks.
