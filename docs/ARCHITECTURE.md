@@ -62,8 +62,11 @@ The decoder never decodes audio or subtitles. L1 returns those tracks as stored 
   The same code then works for local files, HTTP ranges, Android content URIs and browser `fetch`.
 - **Streaming.** With the fast-start flag the decoder can start after reading header + index + timeline; pictures
   are requested as their scenes approach.
-- **No threads, no global state, no allocation surprises.** Memory limits are configurable; the picture cache in L3
-  has a byte budget.
+- **No threads, no global state, no allocation surprises.** Memory limits are configurable (`Decoder::open_with`,
+  `stlr_limits`); the picture cache in L3 has a byte budget.
+- **Asynchronous hosts.** Browsers can only read asynchronously, so `stlr-wasm` opens from the byte ranges the host
+  supplies and asks for missing ones (`need OFFSET LENGTH`); pictures and tracks are then read by the host from the
+  index offsets. A 118 MB file opens after reading 64 KB.
 - **Safety.** No `unsafe` in `stlr-format` or `stlr-decode`; every offset and size is validated (SPEC 1.5);
   continuous fuzzing of the parser and the timeline.
 - **Size.** Builds with L1+L2 only (feature flags) for the smallest footprint; L3 adds the image decoders.
@@ -76,6 +79,7 @@ The header is [`crates/stlr-capi/include/stlr.h`](../crates/stlr-capi/include/st
 | Call | Level | What it does |
 |---|---|---|
 | `stlr_open_memory`, `stlr_open_callback` | | Open from bytes, or through the host's `read(ctx, offset, buf, len)` |
+| `stlr_open_memory_ex`, `stlr_open_callback_ex` | | The same with `stlr_limits`: timeline size, entry count, render cache (API version 2) |
 | `stlr_get_info`, `stlr_timeline_json` | L1 | Canvas, fps, duration, counts; the timeline JSON |
 | `stlr_entry_read` | L1 | Stored bytes of a picture or track (call with `buf = NULL` for the size) |
 | `stlr_get_track` | L1 | Track type, media type, language, title, start |

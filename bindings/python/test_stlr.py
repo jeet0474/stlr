@@ -98,7 +98,16 @@ def main():
         assert e.code == 5, e.code
     else:
         raise AssertionError("unknown feature accepted")
-    print("OK  python binding: info, timeline, pictures, tracks byte-for-byte, draw lists, fades, next_change, runs, render, errors")
+    try:
+        stlr.Decoder(data=data, limits={"max_timeline_bytes": 16})
+    except stlr.StlrError:
+        pass
+    else:
+        raise AssertionError("timeline over the limit opened")
+    with stlr.Decoder(data=data, limits={"cache_bytes": 1}) as d:
+        assert len(d.render(0.5)) == 640 * 360 * 4, "a tiny cache still renders"
+
+    print("OK  python binding: info, timeline, pictures, tracks byte-for-byte, draw lists, fades, next_change, runs, render, limits, errors")
 
 
 if __name__ == "__main__":

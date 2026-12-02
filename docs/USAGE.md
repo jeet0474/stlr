@@ -71,7 +71,9 @@ Header: [`crates/stlr-capi/include/stlr.h`](../crates/stlr-capi/include/stlr.h).
 #include "stlr.h"
 
 int err;
-stlr_decoder *d = stlr_open_memory(data, size, &err);      /* or stlr_open_callback(read, ctx, size, &err) */
+stlr_limits limits = {0};                                  /* optional; 0 = default for each field */
+limits.cache_bytes = 128u << 20;                           /* stlr_render's picture cache */
+stlr_decoder *d = stlr_open_memory_ex(data, size, &limits, &err);   /* or stlr_open_callback_ex(read, ctx, size, ...) */
 if (!d) { puts(stlr_error_string(err)); return; }
 
 stlr_info info;
@@ -102,15 +104,19 @@ node bindings/js/build.js                 # writes bindings/js/dist/stlr.js (mod
 ```html
 <script src="stlr.js"></script>
 <script>
-  const d = await STLR.Decoder.open(await file.arrayBuffer());
+  // Streaming: only the header, index and timeline are read to open (a few KB), whatever the file size.
+  const d = await STLR.Decoder.openReader(STLR.blobReader(file));               // a local File or Blob
+  // const d = await STLR.Decoder.openReader(await STLR.urlReader(url));        // HTTP, with Range requests
+  // const d = await STLR.Decoder.open(arrayBuffer);                             // or the whole file in memory
   const v = d.timeline.visual;                                   // canvas, fps, dur, scenes
-  const pic = await createImageBitmap(new Blob([d.entry(1)]));   // the browser decodes pictures and audio
+  const pic = await createImageBitmap(await d.blob(1));          // read when needed; the browser decodes it
   const f = d.frame(12.5);    // {scene, base: {bg: [r, g, b]} | {prev: t}, draws: [{type: "picture", id, src, dst, opacity} | {type: "rect", dst, color, stroke}]}
   d.nextChange(12.5);         // redraw only then
 </script>
 ```
 
-`src` is the part of the picture to draw, as fractions of its width and height: pass `src[0] * pic.width`, and so on, to
+`d.read(id)` returns a stored picture or track as bytes, `d.blob(id, type)` as a Blob (a zero-copy slice for local
+files). `src` is the part of the picture to draw, as fractions of its width and height: pass `src[0] * pic.width`, and so on, to
 `drawImage`. A `prev` base means a cross-fade: draw `d.frame(prev)` first. In Node: `const STLR = require('./stlr.js')`.
 
 ## Python
@@ -119,7 +125,7 @@ node bindings/js/build.js                 # writes bindings/js/dist/stlr.js (mod
 import sys; sys.path.insert(0, "bindings/python")
 import stlr
 
-with stlr.Decoder("video.stlr") as d:
+with stlr.Decoder("video.stlr", limits={"cache_bytes": 128 << 20}) as d:   # limits are optional
     print(d.info, d.tracks)
     kind, data = d.picture(1)
     frame = d.frame_at(12.5)          # {"scene", "base", "draws"}

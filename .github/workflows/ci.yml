@@ -1,21 +1,44 @@
 name: ci
 
+# Every push: Linux only, all tests, fuzzers for 1 minute each (about 5 minutes).
+# Pull requests: Linux, Windows and macOS.
+# Nightly and manual runs ("Run workflow"): all three systems, the long mutation run, fuzzers for 30 minutes each.
+# The nightly run is skipped when nothing was committed in the last day.
+
 on:
   push:
   pull_request:
   schedule:
-    - cron: "0 3 * * *"   # nightly: longer fuzzing runs
+    - cron: "0 3 * * *"
   workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  changes:   # nightly only: were there commits since the last nightly run?
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 100
+      - id: check
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ] || [ -n "$(git log --since='25 hours ago' --format=%h | head -1)" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"; echo "No commits in the last day: nightly run skipped."
+          fi
+
   test:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -34,13 +57,15 @@ jobs:
         run: cargo fmt --all --check
       - name: Lint
         run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Rust tests (includes conformance and a mutation run)
+      - name: Rust tests (unit tests, conformance files, 1500 mutated files)
         run: cargo test --workspace --release
-      - name: Longer mutation run
-        if: matrix.os == 'ubuntu-latest'
+      - name: Long mutation run (nightly)
+        if: matrix.os == 'ubuntu-latest' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         run: cargo test --release -p stlr-conformance --test robustness
         env:
           STLR_MUTATIONS: "200000"
+      - name: Build the C library and the CLI
+        run: cargo build --release -p stlr-capi -p stlr-cli
       - name: Python binding
         shell: bash
         run: python bindings/python/test_stlr.py
@@ -57,6 +82,8 @@ jobs:
           node bindings/js/conformance.js
 
   fuzz:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -78,10 +105,10 @@ jobs:
               { printf '\x01'; cat crates/stlr-decode/tests/data/quad_palette.png; } > fuzz/corpus/picture/png
               { printf '\x02'; cat crates/stlr-decode/tests/data/quad.webp; } > fuzz/corpus/picture/webp ;;
           esac
-      - name: Fuzz (5 minutes; 30 minutes nightly)
+      - name: Fuzz (1 minute; 30 minutes nightly)
         run: |
-          secs=300
-          if [ "${{ github.event_name }}" = "schedule" ]; then secs=1800; fi
+          secs=60
+          case "${{ github.event_name }}" in schedule|workflow_dispatch) secs=1800 ;; esac
           cargo fuzz run ${{ matrix.target }} fuzz/corpus/${{ matrix.target }} -- \
             -max_total_time=$secs -timeout=10 -rss_limit_mb=2048
       - name: Keep crashing inputs

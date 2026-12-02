@@ -1,6 +1,7 @@
 /target/
 **/*.rs.bk
 *.stlr
+!/conformance/files/**/*.stlr
 *.mp4
 __pycache__/
 .DS_Store

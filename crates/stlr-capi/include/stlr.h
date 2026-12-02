@@ -13,7 +13,7 @@
 extern "C" {
 #endif
 
-#define STLR_API_VERSION 1
+#define STLR_API_VERSION 2   /* 2: stlr_limits, stlr_open_memory_ex, stlr_open_callback_ex */
 
 typedef struct stlr_decoder stlr_decoder;
 
@@ -83,12 +83,23 @@ typedef struct {
     uint64_t count;         /* number of identical frames */
 } stlr_run;
 
+/* Memory limits for opening. A field left at 0 keeps its default. */
+typedef struct {
+    uint64_t max_timeline_bytes;  /* timeline size, compressed and decompressed (default 16 MiB) */
+    uint32_t max_entries;         /* index entries (default 1048576) */
+    uint32_t reserved;            /* 0 */
+    uint64_t cache_bytes;         /* stlr_render's cache of decoded and resized pictures (default 512 MiB) */
+} stlr_limits;
+
 uint32_t stlr_api_version(void);
 const char *stlr_error_string(int code);
 
 /* Open. On failure returns NULL and stores an error code in *err (if err is not NULL). */
 stlr_decoder *stlr_open_memory(const uint8_t *data, size_t len, int *err);   /* copies the bytes */
 stlr_decoder *stlr_open_callback(stlr_read_fn read, void *ctx, uint64_t size, int *err);
+/* The same with limits (NULL = defaults). */
+stlr_decoder *stlr_open_memory_ex(const uint8_t *data, size_t len, const stlr_limits *limits, int *err);
+stlr_decoder *stlr_open_callback_ex(stlr_read_fn read, void *ctx, uint64_t size, const stlr_limits *limits, int *err);
 void stlr_close(stlr_decoder *d);
 
 /* Human-readable message for the last failure on this decoder ("" if none). */

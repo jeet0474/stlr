@@ -54,6 +54,11 @@ class _Run(C.Structure):
     _fields_ = [("first", C.c_uint64), ("count", C.c_uint64)]
 
 
+class _Limits(C.Structure):
+    _fields_ = [("max_timeline_bytes", C.c_uint64), ("max_entries", C.c_uint32), ("reserved", C.c_uint32),
+                ("cache_bytes", C.c_uint64)]
+
+
 _lib = None
 
 
@@ -76,7 +81,7 @@ def load_library(path=None):
     sig = {
         "stlr_api_version": ([], C.c_uint32),
         "stlr_error_string": ([C.c_int], C.c_char_p),
-        "stlr_open_memory": ([C.c_char_p, C.c_size_t, C.POINTER(C.c_int)], D),
+        "stlr_open_memory_ex": ([C.c_char_p, C.c_size_t, C.POINTER(_Limits), C.POINTER(C.c_int)], D),
         "stlr_close": ([D], None),
         "stlr_last_error": ([D], C.c_char_p),
         "stlr_get_info": ([D, C.POINTER(_Info)], C.c_int),
@@ -91,8 +96,8 @@ def load_library(path=None):
     for name, (args, res) in sig.items():
         f = getattr(lib, name)
         f.argtypes, f.restype = args, res
-    if lib.stlr_api_version() != 1:
-        raise OSError("unsupported stlr library version")
+    if lib.stlr_api_version() < 2:   # versions only add functions; 2 added stlr_open_memory_ex
+        raise OSError(f"stlr library too old (API {lib.stlr_api_version()}, need 2 or newer)")
     _lib = lib
     return lib
 
@@ -104,13 +109,18 @@ def _s(b):
 class Decoder:
     """An open .stlr file (L1 bytes and L2 draw lists)."""
 
-    def __init__(self, path=None, data=None, lib=None):
+    def __init__(self, path=None, data=None, lib=None, limits=None):
+        """limits: optional dict with max_timeline_bytes, max_entries, cache_bytes (missing or 0 = default)."""
         self._lib = load_library(lib)
         if data is None:
             data = Path(path).read_bytes()
         self._buf = bytes(data)
+        unknown = set(limits or {}) - {"max_timeline_bytes", "max_entries", "cache_bytes"}
+        if unknown:
+            raise ValueError(f"unknown limits: {sorted(unknown)}")
+        lim = _Limits(**(limits or {}))
         err = C.c_int(0)
-        self._d = self._lib.stlr_open_memory(self._buf, len(self._buf), C.byref(err))
+        self._d = self._lib.stlr_open_memory_ex(self._buf, len(self._buf), C.byref(lim), C.byref(err))
         if not self._d:
             raise StlrError(err.value, _s(self._lib.stlr_error_string(err.value)))
         info = _Info()

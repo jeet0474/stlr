@@ -13,6 +13,24 @@ The Python prototype (kept outside this repository) is the test oracle until the
 | 6 | `stlr-jni` (Android, API 23), `conformance/`, fuzzing in CI | Plays on an Android 6 emulator; fuzzers run clean | conformance and fuzzing **done**; Android postponed |
 | 7 | Integrations, ffmpeg first | `ffplay file.stlr` plays | |
 
+## Remaining work
+
+Collected after phase 6, in rough priority order. Items move into a phase when they are started.
+
+| Item | What is missing |
+|---|---|
+| Web player memory and streaming | **Done** (see notes below). |
+| Memory limits | **Done**: `Decoder::open_with`, `stlr_limits` with `stlr_open_*_ex` (API version 2), Python `limits=`. |
+| Encoder for every host | The encoder through `stlr-capi` (C, C++, Swift, C#, Go) and in the Python package; today only Rust and `stlr build` encode. |
+| pkg-config file | `stlr.pc` for the C library, so build systems (and ffmpeg) find it. |
+| CI on real runners | First run failed: the conformance `.stlr` files were ignored by `*.stlr` in `.gitignore`, and the C library was not built before the Python and C steps. Both fixed; needs a green run. The `timeline` and `picture` fuzzers already ran clean for 5 minutes each. |
+| Freeze SPEC version 2 | The reference passes the conformance suite; the spec can leave draft status. |
+| Packaging | crates.io metadata, a Python wheel that ships the library, an npm package for the WebAssembly decoder, prebuilt C libraries on GitHub releases. |
+| L3 speed | About 45 ms per 1080p frame on one core: enough for export, slow for live playback in hosts that use finished frames (ffmpeg, VLC, GStreamer). Reuse unchanged frames; a faster resampling path. |
+| Android (phase 6) | `stlr-jni`, Kotlin API, test on an Android 6 emulator; needs the Android SDK, NDK and emulator. |
+| ffmpeg (phase 7) | A libstlr demuxer, so `ffplay file.stlr` plays; needs an ffmpeg build environment. |
+| Other integrations | Media3/ExoPlayer extension, GStreamer plugin, VLC module, a `<stlr-video>` web element, a Swift package. |
+
 ## Differences from the prototype (format version 1 → 2)
 
 - Audio, subtitles and attachments become generic `trak` entries described in `tracks`, stored unchanged in any codec.
@@ -103,12 +121,30 @@ The Python prototype (kept outside this repository) is the test oracle until the
 - Checked against: the Rust decoder (`cargo test`) and the WebAssembly decoder (`bindings/js/conformance.js`,
   163 checks).
 - Robustness: a mutation test on stable Rust (a million damaged files ran clean; about 168,000 still opened and were
-  drawn) and libFuzzer targets `open`, `timeline` and `picture` in `fuzz/`. GitHub Actions runs them for 5 minutes on
+  drawn) and libFuzzer targets `open`, `timeline` and `picture` in `fuzz/`. GitHub Actions runs them for 1 minute on
   every push and 30 minutes nightly; libFuzzer does not build on Windows/MinGW, so they have not run locally.
 - Fixed while writing them: durations are capped at 24 hours (a huge `dur` made `runs()` loop practically forever);
   the renderer resamples only the part of a layer that lands on the canvas (a huge layer ran out of memory; pixels
   are unchanged); cross-fade chains are followed in a loop instead of by recursion (thousands of fading scenes
   could overflow the stack).
-- CI (`.github/workflows/ci.yml`): format, lint, tests on Linux, Windows and macOS, the Python binding, the C smoke
-  test, the WebAssembly build with its conformance check, and the fuzzers.
+- CI (`.github/workflows/ci.yml`): format, lint, tests, the Python binding, the C smoke test, the WebAssembly build
+  with its conformance check, and the fuzzers. Every push runs on Linux with 1-minute fuzzing (about 5 minutes);
+  pull requests add Windows and macOS; nightly and manual runs add the long mutation run and 30-minute fuzzing (the nightly run is skipped
+  when nothing was committed that day).
 - Android (`stlr-jni`) is postponed: it needs the Android SDK, NDK and an emulator, which are not installed.
+
+## Web player memory and streaming (after phase 6)
+
+- `stlr-wasm` opens from byte ranges: it asks for what it is missing (`need OFFSET LENGTH`) and the host fetches it.
+  `bindings/js`: `Decoder.openReader(reader)`, `blobReader(file)` (slices of a local file), `urlReader(url)` (HTTP
+  Range requests), `read(id)` and `blob(id)`; `stlr_info` now lists entry offsets.
+- The reference web player decodes pictures from 2 s behind to 10 s ahead of the playing position (plus the current
+  frame's cross-fade base) and releases them outside a wider window; if a frame's pictures are not ready it holds the
+  clock and fires `waiting` / `playing`, and `seeking` / `seeked` around seeks. Audio plays through an `<audio>`
+  element on a slice of the file instead of being decoded to PCM (an hour of stereo audio was about 1.4 GB).
+- Tested in Edge on a 118 MB video of 120 distinct 1080p photos (1 GB if all decoded): opening over HTTP fetched 8% of
+  the file; at most 7 pictures (58 MB) were decoded at once while seeking through the whole video; frames after seeks
+  match the Rust renderer at 53 dB or better; on a slow network the clock held exactly until the pictures arrived;
+  opening the local file read 64 KB and the JavaScript heap stayed at 3 MB.
+- Decoder memory limits: `Decoder::open_with(src, Limits)`, `stlr_limits` with `stlr_open_memory_ex` /
+  `stlr_open_callback_ex` (C API version 2), `stlr.Decoder(..., limits={...})` in Python.

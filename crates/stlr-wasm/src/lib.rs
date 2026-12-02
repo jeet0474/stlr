@@ -1,19 +1,67 @@
 //! STLR decoder for WebAssembly hosts (browsers, Node), without wasm-bindgen: plain exported functions over linear
-//! memory, wrapped by `bindings/js/stlr.js`. Draw lists and the timeline cross the boundary as JSON (one small
-//! object per frame); stored files are copied out as bytes for the host's own image and audio decoders.
+//! memory, wrapped by `bindings/js/stlr-decoder.js`. Draw lists and the timeline cross the boundary as JSON (one
+//! small object per frame).
 //!
 //! Calls that produce data return its length and leave it in an output buffer read through `stlr_out_ptr`.
 //! Errors return `-(len + 1)` and leave their message (`len` bytes) there.
+//!
+//! Two ways to open:
+//! * `stlr_open`: the whole file in memory.
+//! * Streaming: `stlr_source_new(size)`, then `stlr_source_add` the byte ranges the host has and `stlr_source_open`.
+//!   When opening needs bytes that were not added, it fails with the message `need OFFSET LENGTH`; the host fetches
+//!   that range (a `Range` request, `Blob.slice`), adds it and calls `stlr_source_open` again. Opening reads only the
+//!   header, index and timeline (and the footer for files not in the fast-start layout). Pictures and tracks are then
+//!   read by the host from the offsets in `stlr_info`, so the file never has to be in memory.
 
-use std::io::Cursor;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde_json::{json, Value};
+use stlr_decode::stlr_format::{Error as FormatError, Result as FormatResult, Source};
 use stlr_decode::Decoder;
 
-type Dec = Decoder<Cursor<Vec<u8>>>;
+/// The byte ranges of a file that the host has supplied.
+#[derive(Default)]
+struct Ranges {
+    size: u64,
+    parts: Vec<(u64, Vec<u8>)>,
+    /// The first read that was not covered, as (offset, length).
+    miss: Option<(u64, u64)>,
+}
+
+#[derive(Clone, Default)]
+struct Sparse(Arc<Mutex<Ranges>>);
+
+impl Source for Sparse {
+    fn size(&mut self) -> FormatResult<u64> {
+        Ok(lock(&self.0).size)
+    }
+
+    fn read_at(&mut self, offset: u64, buf: &mut [u8]) -> FormatResult<()> {
+        let mut r = lock(&self.0);
+        let end = offset.checked_add(buf.len() as u64);
+        let hit = r
+            .parts
+            .iter()
+            .find(|(at, data)| *at <= offset && end.is_some_and(|e| e <= at + data.len() as u64));
+        if let Some((at, data)) = hit {
+            let i = (offset - at) as usize;
+            buf.copy_from_slice(&data[i..i + buf.len()]);
+            return Ok(());
+        }
+        if r.miss.is_none() {
+            r.miss = Some((offset, buf.len() as u64));
+        }
+        Err(FormatError::Io(std::io::Error::new(
+            std::io::ErrorKind::UnexpectedEof,
+            "byte range not loaded",
+        )))
+    }
+}
+
+type Dec = Decoder<Sparse>;
 
 static DECODERS: Mutex<Vec<Option<Dec>>> = Mutex::new(Vec::new());
+static SOURCES: Mutex<Vec<Option<Sparse>>> = Mutex::new(Vec::new());
 static OUT: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -30,11 +78,21 @@ fn fail(msg: String) -> i32 {
     -out(msg.into_bytes()) - 1
 }
 
+/// Store `x` in a handle table (handle 0 is never valid).
+fn insert<T>(table: &Mutex<Vec<Option<T>>>, x: T) -> i32 {
+    let mut t = lock(table);
+    if t.is_empty() {
+        t.push(None);
+    }
+    t.push(Some(x));
+    t.len() as i32 - 1
+}
+
 fn with<T>(h: u32, f: impl FnOnce(&mut Dec) -> T) -> Option<T> {
     lock(&DECODERS).get_mut(h as usize).and_then(Option::as_mut).map(f)
 }
 
-/// Reserve `len` bytes for the host to fill (the file to open). Free with `stlr_free`.
+/// Reserve `len` bytes for the host to fill. Free with `stlr_free` unless ownership is passed on.
 #[no_mangle]
 pub extern "C" fn stlr_alloc(len: usize) -> *mut u8 {
     let mut v = Vec::<u8>::with_capacity(len);
@@ -43,7 +101,7 @@ pub extern "C" fn stlr_alloc(len: usize) -> *mut u8 {
     p
 }
 
-/// Free a buffer from `stlr_alloc` that was not passed to `stlr_open`.
+/// Free a buffer from `stlr_alloc` that was not passed to `stlr_open` or `stlr_source_add`.
 ///
 /// # Safety
 /// `ptr` and `len` must come from one `stlr_alloc` call.
@@ -58,6 +116,17 @@ pub extern "C" fn stlr_out_ptr() -> *const u8 {
     lock(&OUT).as_ptr()
 }
 
+fn open_source(src: Sparse) -> i32 {
+    lock(&src.0).miss = None;
+    match Decoder::open(src.clone()) {
+        Ok(d) => insert(&DECODERS, d),
+        Err(e) => match lock(&src.0).miss {
+            Some((at, len)) => fail(format!("need {at} {len}")),
+            None => fail(e.to_string()),
+        },
+    }
+}
+
 /// Open a whole file held in a `stlr_alloc` buffer of `len` bytes (ownership moves to the decoder).
 /// Returns a handle (>= 1), or an error as described above.
 ///
@@ -66,16 +135,59 @@ pub extern "C" fn stlr_out_ptr() -> *const u8 {
 #[no_mangle]
 pub unsafe extern "C" fn stlr_open(ptr: *mut u8, len: usize) -> i32 {
     let data = Vec::from_raw_parts(ptr, len, len);
-    match Decoder::open(Cursor::new(data)) {
-        Ok(d) => {
-            let mut ds = lock(&DECODERS);
-            if ds.is_empty() {
-                ds.push(None); // handle 0 is never valid
-            }
-            ds.push(Some(d));
-            ds.len() as i32 - 1
+    open_source(Sparse(Arc::new(Mutex::new(Ranges {
+        size: len as u64,
+        parts: vec![(0, data)],
+        miss: None,
+    }))))
+}
+
+/// Start a streaming open of a file of `size` bytes. Returns a source handle.
+#[no_mangle]
+pub extern "C" fn stlr_source_new(size: f64) -> i32 {
+    if !(size.is_finite() && size >= 0.0) {
+        return fail("bad size".into());
+    }
+    insert(
+        &SOURCES,
+        Sparse(Arc::new(Mutex::new(Ranges {
+            size: size as u64,
+            ..Default::default()
+        }))),
+    )
+}
+
+/// Add the bytes at `offset` (a `stlr_alloc` buffer of `len` bytes; ownership moves to the source).
+///
+/// # Safety
+/// `ptr` must come from `stlr_alloc(len)` and be filled with `len` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn stlr_source_add(src: u32, offset: f64, ptr: *mut u8, len: usize) -> i32 {
+    let data = Vec::from_raw_parts(ptr, len, len);
+    match lock(&SOURCES).get(src as usize).and_then(Option::as_ref) {
+        Some(s) if offset.is_finite() && offset >= 0.0 => {
+            lock(&s.0).parts.push((offset as u64, data));
+            0
         }
-        Err(e) => fail(e.to_string()),
+        _ => fail("bad source handle or offset".into()),
+    }
+}
+
+/// Try to open from the ranges added so far: a decoder handle, or `need OFFSET LENGTH`, or another error.
+#[no_mangle]
+pub extern "C" fn stlr_source_open(src: u32) -> i32 {
+    let s = lock(&SOURCES).get(src as usize).and_then(Option::clone);
+    match s {
+        Some(s) => open_source(s),
+        None => fail("bad source handle".into()),
+    }
+}
+
+/// Release a source (the decoder keeps the ranges it needs).
+#[no_mangle]
+pub extern "C" fn stlr_source_free(src: u32) {
+    if let Some(slot) = lock(&SOURCES).get_mut(src as usize) {
+        *slot = None;
     }
 }
 
@@ -87,8 +199,8 @@ pub extern "C" fn stlr_close(h: u32) {
     }
 }
 
-/// The timeline (version 2 form, also for prototype files) plus `entries` (id, kind, len) and, for prototype files,
-/// `captions` stored inside the timeline. JSON.
+/// The timeline (version 2 form, also for prototype files), `entries` (id, kind, offset, len) and, for prototype
+/// files, `captions` stored inside the timeline. JSON.
 #[no_mangle]
 pub extern "C" fn stlr_info(h: u32) -> i32 {
     let info = with(h, |d| {
@@ -96,7 +208,7 @@ pub extern "C" fn stlr_info(h: u32) -> i32 {
         let entries: Vec<Value> = r
             .entries()
             .iter()
-            .map(|e| json!({"id": e.id, "kind": e.kind.as_str().trim(), "len": e.len}))
+            .map(|e| json!({"id": e.id, "kind": e.kind.as_str().trim(), "offset": e.offset, "len": e.len}))
             .collect();
         let captions: Vec<Value> = d
             .timeline()
@@ -105,7 +217,8 @@ pub extern "C" fn stlr_info(h: u32) -> i32 {
             .flat_map(|l| &l.captions)
             .map(|c| json!({"lang": c.lang, "cues": c.cues}))
             .collect();
-        json!({"version": r.version(), "tier": r.tier(), "timeline": d.timeline(), "entries": entries, "captions": captions})
+        json!({"version": r.version(), "tier": r.tier(), "size": r.size(), "timeline": d.timeline(),
+               "entries": entries, "captions": captions})
     });
     match info {
         Some(v) => out(v.to_string().into_bytes()),
@@ -113,7 +226,7 @@ pub extern "C" fn stlr_info(h: u32) -> i32 {
     }
 }
 
-/// Copy a stored entry (picture or track) out, unchanged.
+/// Copy a stored entry (picture or track) out, unchanged. For a streamed file, only entries whose bytes were added.
 #[no_mangle]
 pub extern "C" fn stlr_entry(h: u32, id: u32) -> i32 {
     let r = with(h, |d| {

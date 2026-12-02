@@ -13,6 +13,52 @@ fn struct_sizes_match_the_header() {
     assert_eq!(size_of::<StlrDraw>(), 104);
     assert_eq!(size_of::<StlrFrame>(), 24);
     assert_eq!(size_of::<StlrRun>(), 16);
+    assert_eq!(size_of::<StlrLimits>(), 24);
+}
+
+#[test]
+fn limits_apply() {
+    let file = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../conformance/files/valid/pictures.stlr"
+    ))
+    .unwrap();
+    let open = |l: StlrLimits| {
+        let mut err = -1;
+        let d = unsafe { stlr_open_memory_ex(file.as_ptr(), file.len(), &l, &mut err) };
+        (d, err)
+    };
+    let (d, err) = open(StlrLimits {
+        max_timeline_bytes: 16,
+        ..Default::default()
+    });
+    assert!(
+        d.is_null() && err != STLR_OK,
+        "timeline larger than the limit is refused"
+    );
+    let (d, err) = open(StlrLimits {
+        max_entries: 2,
+        ..Default::default()
+    });
+    assert!(d.is_null() && err != STLR_OK, "more entries than the limit is refused");
+    let (d, err) = open(StlrLimits {
+        cache_bytes: 1,
+        ..Default::default()
+    });
+    assert!(
+        !d.is_null() && err == STLR_OK,
+        "a tiny cache still works, it just keeps nothing"
+    );
+    let mut rgba = vec![0u8; 64 * 36 * 4];
+    unsafe {
+        assert_eq!(stlr_render(d, 0.5, rgba.as_mut_ptr(), 64 * 4), STLR_OK);
+        stlr_close(d);
+        let mut err = -1;
+        let d = stlr_open_memory_ex(file.as_ptr(), file.len(), std::ptr::null(), &mut err);
+        assert!(!d.is_null(), "NULL limits = defaults");
+        stlr_close(d);
+    }
+    assert_eq!(stlr_api_version(), 2);
 }
 
 #[test]

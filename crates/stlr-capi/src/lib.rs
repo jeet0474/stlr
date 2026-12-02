@@ -148,9 +148,34 @@ impl StlrDecoder {
     }
 }
 
+/// Memory limits for opening (stlr.h `stlr_limits`). Zero fields keep their defaults.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct StlrLimits {
+    pub max_timeline_bytes: u64,
+    pub max_entries: u32,
+    pub reserved: u32,
+    pub cache_bytes: u64,
+}
+
 fn open(src: Src, err: *mut c_int) -> *mut StlrDecoder {
+    open_ex(src, StlrLimits::default(), err)
+}
+
+fn open_ex(src: Src, l: StlrLimits, err: *mut c_int) -> *mut StlrDecoder {
     let result = catch_unwind(AssertUnwindSafe(|| -> Result<StlrDecoder, c_int> {
-        let dec = Decoder::open(src).map_err(|e| code(&e))?;
+        let mut limits = stlr_decode::stlr_format::Limits::default();
+        if l.max_timeline_bytes > 0 {
+            limits.max_timeline_bytes = usize::try_from(l.max_timeline_bytes).unwrap_or(usize::MAX);
+        }
+        if l.max_entries > 0 {
+            limits.max_entries = l.max_entries;
+        }
+        let renderer = match l.cache_bytes {
+            0 => Renderer::new(),
+            n => Renderer::with_budget(usize::try_from(n).unwrap_or(usize::MAX)),
+        };
+        let dec = Decoder::open_with(src, limits).map_err(|e| code(&e))?;
         let json = CString::new(dec.reader().timeline_json().to_vec()).unwrap_or_default();
         let tracks = dec
             .tracks()
@@ -162,7 +187,7 @@ fn open(src: Src, err: *mut c_int) -> *mut StlrDecoder {
             .collect();
         Ok(StlrDecoder {
             dec: RefCell::new(dec),
-            renderer: RefCell::new(Renderer::new()),
+            renderer: RefCell::new(renderer),
             json,
             tracks,
             runs: OnceCell::new(),
@@ -183,7 +208,7 @@ fn open(src: Src, err: *mut c_int) -> *mut StlrDecoder {
 
 #[no_mangle]
 pub extern "C" fn stlr_api_version() -> u32 {
-    1
+    2
 }
 
 #[no_mangle]
@@ -223,6 +248,46 @@ pub unsafe extern "C" fn stlr_open_callback(
 ) -> *mut StlrDecoder {
     match read {
         Some(read) => open(Src::Callback { read, ctx, size }, err),
+        None => {
+            if !err.is_null() {
+                *err = STLR_ERR_ARGUMENT;
+            }
+            std::ptr::null_mut()
+        }
+    }
+}
+
+unsafe fn limits(p: *const StlrLimits) -> StlrLimits {
+    p.as_ref().copied().unwrap_or_default()
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn stlr_open_memory_ex(
+    data: *const u8,
+    len: usize,
+    lim: *const StlrLimits,
+    err: *mut c_int,
+) -> *mut StlrDecoder {
+    if data.is_null() {
+        if !err.is_null() {
+            *err = STLR_ERR_ARGUMENT;
+        }
+        return std::ptr::null_mut();
+    }
+    let bytes = std::slice::from_raw_parts(data, len).to_vec();
+    open_ex(Src::Memory(Cursor::new(bytes)), limits(lim), err)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn stlr_open_callback_ex(
+    read: Option<StlrReadFn>,
+    ctx: *mut c_void,
+    size: u64,
+    lim: *const StlrLimits,
+    err: *mut c_int,
+) -> *mut StlrDecoder {
+    match read {
+        Some(read) => open_ex(Src::Callback { read, ctx, size }, limits(lim), err),
         None => {
             if !err.is_null() {
                 *err = STLR_ERR_ARGUMENT;

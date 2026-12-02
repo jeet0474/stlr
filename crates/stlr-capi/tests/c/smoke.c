@@ -13,6 +13,7 @@ _Static_assert(sizeof(stlr_track) == 64, "stlr_track layout");
 _Static_assert(sizeof(stlr_draw) == 104, "stlr_draw layout");
 _Static_assert(sizeof(stlr_frame) == 24, "stlr_frame layout");
 _Static_assert(sizeof(stlr_run) == 16, "stlr_run layout");
+_Static_assert(sizeof(stlr_limits) == 24, "stlr_limits layout");
 
 static int read_file(void *ctx, uint64_t offset, uint8_t *buf, size_t len) {
     FILE *f = (FILE *)ctx;
@@ -27,8 +28,11 @@ int main(int argc, char **argv) {
     fseek(f, 0, SEEK_END);
     uint64_t size = (uint64_t)ftell(f);
 
+    if (stlr_api_version() < 2) { fprintf(stderr, "library too old\n"); return 1; }
     int err = 0;
-    stlr_decoder *d = stlr_open_callback(read_file, f, size, &err);
+    stlr_limits limits = {0};
+    limits.cache_bytes = 64u << 20;   /* other fields 0: defaults */
+    stlr_decoder *d = stlr_open_callback_ex(read_file, f, size, &limits, &err);
     if (!d) { fprintf(stderr, "open failed: %s\n", stlr_error_string(err)); return 1; }
 
     stlr_info info;

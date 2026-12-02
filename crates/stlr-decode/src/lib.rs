@@ -198,6 +198,11 @@ impl<S: Source> Decoder<S> {
         Self::from_reader(Reader::open(src)?)
     }
 
+    /// Open with custom limits for the timeline size and the entry count (SPEC 1.5 gives the defaults).
+    pub fn open_with(src: S, limits: stlr_format::Limits) -> Result<Self> {
+        Self::from_reader(Reader::open_with(src, limits)?)
+    }
+
     /// Wrap an already open reader.
     pub fn from_reader(reader: Reader<S>) -> Result<Self> {
         let t = reader.timeline();
