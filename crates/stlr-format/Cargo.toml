@@ -1,0 +1,13 @@
+[package]
+name = "stlr-format"
+description = "STLR container and timeline: read, write and validate .stlr files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+miniz_oxide.workspace = true
+serde.workspace = true
+serde_json.workspace = true

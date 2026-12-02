@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = ["crates/stlr-format"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/jeet0474/stlr"
+rust-version = "1.75"
+
+[workspace.dependencies]
+miniz_oxide = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

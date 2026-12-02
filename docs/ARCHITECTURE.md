@@ -20,7 +20,7 @@ Rust for the core, exposed through a stable C interface. Reasons, in short:
 
 ```
 crates/
-  stlr-format   container read/write, timeline types, validation        no I/O, no unsafe, no dependencies beyond std
+  stlr-format   container read/write, timeline types, validation        no unsafe; deps: miniz_oxide (zlib), serde_json
   stlr-decode   the decoder (levels L1-L3 below)                          depends on stlr-format
   stlr-encode   the encoder                                               depends on stlr-format
   stlr-capi     C interface, stlr.h, pkg-config file                      C, C++, Swift, C#, Go, ffmpeg, VLC, GStreamer
@@ -125,4 +125,4 @@ Every host can also fall back to `stlr to-mp4`.
 
 ## Licence
 
-Apache-2.0 OR MIT for all code. The format is free to implement, with no royalties.
+MIT for all code (see `LICENSE`). The format is free to implement, with no royalties.

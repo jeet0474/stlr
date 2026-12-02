@@ -5,7 +5,7 @@ The Python prototype (kept outside this repository) is the test oracle until the
 | Phase | Work | Done when | Status |
 |---|---|---|---|
 | 0 | Spec (`SPEC.md`), architecture, roadmap | Spec reviewed | **done** (draft) |
-| 1 | `stlr-format`: container read/write, timeline types, validation | Round-trips prototype files; rejects every damaged file the prototype rejects | |
+| 1 | `stlr-format`: container read/write, timeline types, validation | Round-trips prototype files; rejects every damaged file the prototype rejects | **done** |
 | 2 | `stlr-decode` L1 + L2, `stlr-capi`, `stlr-py` | Prototype tests pass against the Rust core; draw lists and frame runs match | |
 | 3 | `stlr-decode` L3 (pure-Rust JPEG/PNG/WebP), `stlr to-mp4` | Frames match the prototype at 45 dB PSNR or better | |
 | 4 | `stlr-encode`, project JSON, `stlr build` | Same pictures stored as the prototype; benchmark sizes reproduce | |
@@ -26,3 +26,14 @@ The Python prototype (kept outside this repository) is the test oracle until the
 
 - A player app. STLR ships as libraries and plugins for existing players.
 - Audio or subtitle processing beyond storing and returning tracks.
+
+## Phase 1 notes
+
+- `crates/stlr-format`: `Reader` (any `Read + Seek`, or a host `Source`), `Writer` (fast-start layout), typed `Timeline`
+  with validation, version 1 files converted on read (`Timeline::legacy` keeps their inline captions).
+- Tests: `cargo test`. 12 container tests: round trip, layout, every truncation, every single-byte corruption
+  (no panics), header/footer/index errors, zlib bomb, timeline rules, unknown fields and layers.
+- Prototype cross-check: `STLR_PROTO_DIR=<folder> cargo test --test prototype` opens every prototype `.stlr` file
+  and rewrites it byte for byte (26 files on 2026-12-02).
+- A complete fast-start file opens even without its footer, so players can open files that are still downloading.
+- Inspect a file: `cargo run -p stlr-format --example info -- FILE.stlr`.

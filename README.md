@@ -26,7 +26,8 @@ than MP4 for photos.
 
 ## Status
 
-Design stage. The format and architecture are written down; the Rust implementation starts next.
+In development. The format and architecture are written down; the Rust container library (`stlr-format`) is done.
+Build and test with `cargo test` (Rust 1.75 or newer).
 
 | Document | What it covers |
 |---|---|
@@ -39,4 +40,4 @@ Design stage. The format and architecture are written down; the Rust implementat
 
 ## Licence
 
-Apache-2.0 OR MIT (licence files are added with the first code). The format is free to implement.
+MIT, see [LICENSE](LICENSE). The format is free to implement.
