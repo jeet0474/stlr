@@ -29,5 +29,4 @@ STLR fits video that is made of **still pictures shown for a while, reused, and 
 ## Compatibility today
 
 - Players and apps that do not support STLR yet can play an MP4 exported from the same file.
-- Players that add STLR use the decoder library (see [Architecture](ARCHITECTURE.md)); the first planned integration
-  is ffmpeg, which many players build on.
+- Players that add STLR use the decoder library (see [Architecture](ARCHITECTURE.md)); the first planned integration is ffmpeg, which many players build on.

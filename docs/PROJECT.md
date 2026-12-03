@@ -1,7 +1,6 @@
 # Project JSON
 
-A project file describes a video with pictures given by path. `stlr build project.json out.stlr` turns it into an
-STLR file. Editors and generators that don't link the library can write this file and call the CLI.
+A project file is a JSON description of a video: which pictures to show, when, and where. `stlr build project.json out.stlr` turns it into an STLR file, so an editor or a script can make STLR files without linking the library.
 
 Paths are relative to the project file. Times are in seconds, coordinates in canvas pixels.
 
@@ -38,7 +37,7 @@ Paths are relative to the project file. Times are in seconds, coordinates in can
 | Field | Required | Meaning |
 |---|---|---|
 | `canvas` | yes | `[width, height]` of the video |
-| `fps` | no (30) | Frame rate used for export and frame counting |
+| `fps` | no (30) | Frame rate: players and MP4 export step through time at this rate |
 | `tier` | no (1) | Picture tier: 0 stores pictures at 2/3 of their shown size, 1 at 1×, 2 at 2× ([SPEC 4](../SPEC.md#4-tiers)) |
 | `bg` | no (`#000000`) | Background colour |
 | `meta` | no | Free metadata stored in the file |
@@ -71,14 +70,12 @@ Layers are drawn in order, later on top.
 | `file` | Path; stored unchanged |
 | `mime` | Media type; worked out from the extension when absent (`.m4a`, `.mp3`, `.aac`, `.ogg`, `.opus`, `.flac`, `.wav`, `.vtt`, `.srt`, `.ass`, `.ttf`, `.otf`, `.jpg`, `.png`) |
 | `type` | `audio`, `subtitles` or `attachment`; worked out from `mime` when absent |
-| `start` | Where the track's time 0 plays, default 0 |
+| `start` | Time in the video where the track begins, default 0 |
 | `lang`, `title`, `default`, `role` | As in [SPEC 5](../SPEC.md#5-non-visual-tracks) |
 
 ## What the encoder does with the pictures
 
 - The same picture used many times is stored once, including the same picture saved as both PNG and JPEG.
 - Each picture is stored at the size its largest use needs (including the deepest zoom) and never enlarged.
-- JPEG and WebP files that need no resizing are stored byte for byte. Other pictures become lossless WebP when that
-  costs at most 1.5× a JPEG (slides, screenshots, diagrams), otherwise JPEG at quality 90 (photos). Pictures with
-  transparency, and pictures marked `lossless`, stay lossless.
-- Unknown fields are an error, so a misspelled field doesn't silently do nothing.
+- JPEG and WebP files that need no resizing are stored byte for byte. Other pictures become lossless WebP when that costs at most 1.5× a JPEG (slides, screenshots, diagrams), otherwise JPEG at quality 90 (photos). Pictures with transparency, and pictures marked `lossless`, stay lossless.
+- An unknown field is an error, so a misspelled field is caught instead of being ignored.

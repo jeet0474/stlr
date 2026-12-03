@@ -1,9 +1,10 @@
 # Usage
 
+The library reads and writes STLR files at three levels: L1 gives the stored pictures and tracks, L2 gives the list of things to draw at a time, and L3 gives finished pixels ([Architecture](ARCHITECTURE.md)).
+
 ## Install
 
-Each [GitHub release](https://github.com/jeet0474/stlr/releases) has the C library (shared and static, with
-`stlr.h` and a pkg-config file) and the `stlr` command for Linux, Windows and macOS, the web player, and:
+Each [GitHub release](https://github.com/jeet0474/stlr/releases) has the C library (shared and static, with `stlr.h` and a pkg-config file) and the `stlr` command for Linux, Windows and macOS, the web player, and:
 
 ```sh
 pip install stlr            # Python: decoder and encoder, the library inside the wheel
@@ -22,8 +23,7 @@ cargo build --release          # library, C interface (target/release/stlr.dll |
 cargo test                     # all tests
 ```
 
-`build` encodes pictures with libwebp and mozjpeg, compiled from source by cargo (needs a C compiler).
-`to-mp4` also needs [ffmpeg](https://ffmpeg.org) on the `PATH` (or `--ffmpeg PATH`, or `FFMPEG_PATH`).
+The encoder uses libwebp and mozjpeg, which cargo compiles from source, so a C compiler is needed. `stlr to-mp4` also needs [ffmpeg](https://ffmpeg.org): on the `PATH`, in `FFMPEG_PATH`, or given with `--ffmpeg`.
 
 ## Command line
 
@@ -36,8 +36,7 @@ stlr to-mp4 video.stlr video.mp4          # H.264 MP4, CRF 23, 30 fps grid
 stlr to-mp4 video.stlr video.mp4 --vfr    # variable frame rate: smallest MP4 for still-heavy video
 ```
 
-`to-mp4` draws each distinct frame once, on all CPU cores, and copies audio tracks into the MP4 unchanged.
-Subtitle tracks become MP4 text tracks with their language. Options: `--crf N`, `--threads N`, `--ffmpeg PATH`.
+`to-mp4` draws each different frame once, on all CPU cores, and copies the audio into the MP4 unchanged. Subtitle tracks become MP4 text tracks with their language. Options: `--crf N`, `--threads N`, `--ffmpeg PATH`.
 
 ## Rust
 
@@ -75,14 +74,13 @@ let next = d.next_change(12.5);                     // redraw only then
 let rgb = Renderer::new().render(&mut d, 12.5)?;    // width * height * 3 bytes
 ```
 
-A `Renderer` resizes each frame on all cores; when you render several frames at once on your own threads, call
-`set_threads(1)` on each renderer. A still frame asked for again is returned from the renderer's cache.
+A `Renderer` uses all CPU cores for each frame. If you render several frames at once on your own threads, call `set_threads(1)` on each renderer. Asking again for an unchanged frame returns it from the renderer's cache.
 
 Build without L3 (no image decoders) with `default-features = false` on `stlr-decode`.
 
 ## C
 
-Header: [`crates/stlr-capi/include/stlr.h`](../crates/stlr-capi/include/stlr.h).
+Header: [`crates/stlr-capi/include/stlr.h`](../crates/stlr-capi/include/stlr.h). Reading a file:
 
 ```c
 #include "stlr.h"
@@ -127,7 +125,8 @@ if (stlr_builder_finish(b, &file, &len)) puts(stlr_builder_error(b));
 stlr_bytes_free(file, len);
 stlr_builder_free(b);
 
-stlr_build_project("project.json", "out.stlr", err, sizeof err);   /* or from a project file */
+char msg[256];                                            /* or build straight from a project file */
+if (stlr_build_project("project.json", "out.stlr", msg, sizeof msg)) puts(msg);
 ```
 
 Link with `-lstlr`. A complete example is [`crates/stlr-capi/tests/c/smoke.c`](../crates/stlr-capi/tests/c/smoke.c).
@@ -139,12 +138,12 @@ The decoder compiled to WebAssembly, in one script file that also works when a p
 ```sh
 rustup target add wasm32-unknown-unknown
 cargo build --profile wasm --target wasm32-unknown-unknown -p stlr-wasm
-node bindings/js/build.js                 # writes bindings/js/dist/stlr.js (module embedded, about 330 KB)
+node bindings/js/build.js                 # writes bindings/js/dist/stlr.js (module embedded, about 340 KB)
 ```
 
 ```html
 <script src="stlr.js"></script>
-<script>
+<script type="module">
   // Streaming: only the header, index and timeline are read to open (a few KB), whatever the file size.
   const d = await STLR.Decoder.openReader(STLR.blobReader(file));               // a local File or Blob
   // const d = await STLR.Decoder.openReader(await STLR.urlReader(url));        // HTTP, with Range requests
@@ -156,14 +155,13 @@ node bindings/js/build.js                 # writes bindings/js/dist/stlr.js (mod
 </script>
 ```
 
-`d.read(id)` returns a stored picture or track as bytes, `d.blob(id, type)` as a Blob (a zero-copy slice for local
-files). `src` is the part of the picture to draw, as fractions of its width and height: pass `src[0] * pic.width`, and so on, to
-`drawImage`. A `prev` base means a cross-fade: draw `d.frame(prev)` first. In Node: `const STLR = require('./stlr.js')`.
+`d.read(id)` returns a stored picture or track as bytes, and `d.blob(id, type)` as a Blob (for a local file, a slice of it, not a copy). `src` is the part of the picture to draw, as fractions of its width and height: pass `src[0] * pic.width` and so on to `drawImage`. A `prev` base means a cross-fade: draw `d.frame(prev)` first. In Node, use `const STLR = require('stlr')`. The [web player](../player/README.md) is a complete example.
 
 ## Python
 
+After `pip install stlr` (or, in this repository, with `bindings/python` on `sys.path`):
+
 ```python
-import sys; sys.path.insert(0, "bindings/python")
 import stlr
 
 with stlr.Decoder("video.stlr", limits={"cache_bytes": 128 << 20}) as d:   # limits are optional
@@ -185,4 +183,4 @@ b.write("out.stlr")
 stlr.build_project("project.json", "out.stlr")
 ```
 
-The binding loads the C library from `STLR_LIB`, next to the package, or from `target/release` / `target/debug`.
+The package loads the C library from `STLR_LIB` if set, then from inside the package, then from this repository's `target/release` or `target/debug`.

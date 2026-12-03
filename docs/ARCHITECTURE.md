@@ -1,145 +1,122 @@
 # Architecture
 
-STLR is a **library**, not an app. Video players embed the **decoder**; editors and generators embed the **encoder**.
-The two ship separately so a player never carries encoder code.
+STLR ships as libraries, not as an app. Video players use the **decoder**, and editors and generators use the **encoder**. The two are separate crates, so a player never carries encoder code.
 
-Only the visual track is new (see `../SPEC.md`). Audio, subtitles and attachments are plain container tracks:
-stored unchanged, handed to the host's own decoders.
+Only the pictures are handled in a new way ([SPEC.md](../SPEC.md)). Audio, subtitles and attachments are ordinary container tracks: stored unchanged and handed to the host's own decoders.
 
-## Language
+## Why Rust with a C interface
 
-Rust for the core, exposed through a stable C interface. Reasons, in short:
+- The decoder reads files from anywhere, so it must not have memory bugs. Image and media parsers written in C have a long record of them; libwebp's CVE-2023-4863 is a recent example. The parser and decoder crates forbid `unsafe`.
+- One codebase builds for desktop, Android, iOS and WebAssembly.
+- A plain C interface lets C, C++, Swift, C#, Go, Python and media frameworks call it.
 
-- The decoder parses untrusted files; memory safety removes the bug class behind most media-library exploits
-  (for example libwebp CVE-2023-4863).
-- Speed is in the same range as C (Rust ports of dav1d and libpng are within a few percent).
-- One codebase builds for Android (NDK, API 23+), iOS, desktop, and WebAssembly, and exposes a plain C ABI.
-- Used this way already: Chromium's PNG decoder, Android's AVIF parser (CrabbyAvif), Firefox's mobile components.
-
-## Crates
+## What is in the repository
 
 ```
 crates/
-  stlr-format   container read/write, timeline types, validation        no unsafe; deps: miniz_oxide (zlib), serde_json
-  stlr-decode   the decoder (levels L1-L3 below)                          depends on stlr-format
-  stlr-encode   the encoder                                               depends on stlr-format
-  stlr-capi     C interface, stlr.h, pkg-config file                      C, C++, Swift, C#, Go, ffmpeg, VLC, GStreamer
-  stlr-jni      Android library (AAR) with a Kotlin API, minSdk 23
-  stlr-wasm     browsers and Node: L1 + L2 as a 245 KB WebAssembly module; bindings/js wraps it
-  stlr-py       Python package (decode + encode); today: bindings/python, a ctypes wrapper over stlr-capi
-  stlr-cli      `stlr build | info | frame | to-mp4`
-integrations/   thin plugins for existing players (after the core is done)
-conformance/    test files + expected results for any implementation; robustness tests
-fuzz/           libFuzzer targets (Linux/macOS, nightly), run in CI
+  stlr-format   reads, writes and checks the container and the timeline     no unsafe code
+  stlr-decode   the decoder, levels L1 to L3 below                           no unsafe code
+  stlr-encode   the encoder                                                  uses libwebp and mozjpeg
+  stlr-capi     the C library (stlr.h): decoder and encoder
+  stlr-wasm     the decoder (L1 + L2) as a 249 KB WebAssembly module
+  stlr-cli      the stlr command: build, info, frame, to-mp4
+bindings/js     the WebAssembly module wrapped for browsers and Node (npm package "stlr")
+bindings/python the Python package "stlr", over the C library
+player/         a web page that plays STLR and ordinary video files
+conformance/    test files with expected results, for any implementation; damaged-file tests
+fuzz/           fuzz targets for the container, the timeline and the picture decoders
 ```
 
 ## Decoder
 
-### Three integration levels
+### Three levels
 
-Hosts use as much as they need. Each level builds on the one before.
+A host uses as much as it needs. Each level builds on the one before.
 
-| Level | API | Host |
+| Level | What it gives | Suits |
 |---|---|---|
-| **L1 Demux** | open; timeline; picture bytes by id; tracks (bytes + mime + start) | Hosts with their own image/audio decoders: Android, browsers, Apple platforms |
-| **L2 Draw list** | `frame_at(t)` → ordered draw commands; `next_change(t)` → time the frame next changes | Hosts that draw with GPU or canvas; redraw only on change |
-| **L3 Pixels** | `Renderer::render(t)` with pure-Rust JPEG/PNG/WebP decoders (jpeg-decoder, png, image-webp), a PIL-compatible resampler and a picture cache with a byte budget | ffmpeg, VLC, GStreamer, thumbnailers, servers |
+| **L1: stored data** | The timeline, each picture's file bytes, each track's bytes with its media type and start time | Hosts with their own image and audio decoders: Android, browsers, Apple platforms |
+| **L2: draw list** | `frame_at(t)`: what to draw at time t, in order; `next_change(t)`: when that changes | Hosts that draw with a GPU or a canvas and redraw only on change |
+| **L3: pixels** | `Renderer::render(t)`: the finished frame, using JPEG, PNG and WebP decoders written in Rust | ffmpeg, VLC, GStreamer, thumbnailers, servers |
 
-A frame is a **base** (the background colour, or "draw the frame at time `at` first" during a cross-fade, SPEC 3.3)
-plus draw commands, bottom first:
+A frame is a **base** plus draw commands, bottom first. The base is the background colour, or, during a cross-fade, "draw the frame at time `at` first" (SPEC 3.3). The commands are:
 
-- `Picture { id, src, dst, opacity }`: `src` is the source window as fractions of the picture (0..1), so the host
-  needs no picture header parsing; `dst` is in canvas pixels.
-- `Rect { dst, color, stroke }`: filled when `stroke` is 0, else an outline drawn inside `dst`.
+- `Picture { id, src, dst, opacity }`: `src` is the part of the picture to draw, as fractions (0 to 1) of its width and height, so the host does not need to know the picture's size. `dst` is in canvas pixels.
+- `Rect { dst, color, stroke }`: filled when `stroke` is 0, otherwise an outline drawn inside `dst`.
 
-`runs()` lists the whole video as runs of identical frames on the `fps` grid, so exporters render each run once.
+`runs()` lists the whole video as runs of identical frames, so an exporter draws each different frame only once.
 
-The decoder never decodes audio or subtitles. L1 returns those tracks as stored files with their media type.
+The decoder never decodes audio or subtitles. L1 returns those tracks as the files they were stored as.
 
-### Rules
+### Rules the decoder follows
 
-- **No file access of its own.** The host supplies `read_at(offset, buf)` (and optionally the total size).
-  The same code then works for local files, HTTP ranges, Android content URIs and browser `fetch`.
-- **Streaming.** With the fast-start flag the decoder can start after reading header + index + timeline; pictures
-  are requested as their scenes approach.
-- **No threads, no global state, no allocation surprises.** Memory limits are configurable (`Decoder::open_with`,
-  `stlr_limits`); the picture cache in L3 has a byte budget.
-- **Asynchronous hosts.** Browsers can only read asynchronously, so `stlr-wasm` opens from the byte ranges the host
-  supplies and asks for missing ones (`need OFFSET LENGTH`); pictures and tracks are then read by the host from the
-  index offsets. A 118 MB file opens after reading 64 KB.
-- **Safety.** No `unsafe` in `stlr-format` or `stlr-decode`; every offset and size is validated (SPEC 1.5);
-  continuous fuzzing of the parser and the timeline.
-- **Size.** Builds with L1+L2 only (feature flags) for the smallest footprint; L3 adds the image decoders.
+- **It never opens files itself.** The host supplies a function that reads bytes at an offset. The same code then reads local files, HTTP ranges, Android content URIs and browser blobs.
+- **It can start before the whole file is there.** In the fast-start layout, opening reads only the header, index and timeline. The host then fetches each picture before its scene; the web player starts a 118 MB file after reading 64 KB.
+- **Memory is bounded.** Limits on timeline size and entry count can be set (`Decoder::open_with`, `stlr_limits`). The L3 picture cache has a byte budget.
+- **Threads only where they pay.** L1 and L2 use no threads. L3 spreads the resizing of each frame over the CPU cores; `Renderer::set_threads(1)` turns that off.
+- **Damaged files fail cleanly.** Every offset and size is checked against the file (SPEC 1.5). The conformance tests feed thousands of damaged files through every entry point, and CI fuzzes the parser, the timeline and the picture decoders on every push and for 30 minutes each night.
+- **Small builds are possible.** Without the `render` feature, the decoder has L1 and L2 only and no image decoders.
 
-### C API (stlr-capi)
+### Async hosts (browsers)
 
-The header is [`crates/stlr-capi/include/stlr.h`](../crates/stlr-capi/include/stlr.h). The library builds as
-`stlr.dll` / `libstlr.so` / `libstlr.dylib` and as a static library.
+Browsers read files asynchronously. So `stlr-wasm` opens from the byte ranges the host has given it, and when it needs more it answers `need OFFSET LENGTH`. The host fetches that range and tries again. Pictures and tracks are then read by the host directly, using the offsets in the index.
+
+### C library (stlr-capi)
+
+The header is [`crates/stlr-capi/include/stlr.h`](../crates/stlr-capi/include/stlr.h). The library builds as `stlr.dll`, `libstlr.so` or `libstlr.dylib`, and as a static library.
 
 | Call | Level | What it does |
 |---|---|---|
 | `stlr_open_memory`, `stlr_open_callback` | | Open from bytes, or through the host's `read(ctx, offset, buf, len)` |
-| `stlr_open_memory_ex`, `stlr_open_callback_ex` | | The same with `stlr_limits`: timeline size, entry count, render cache (API version 2) |
-| `stlr_get_info`, `stlr_timeline_json` | L1 | Canvas, fps, duration, counts; the timeline JSON |
-| `stlr_entry_read` | L1 | Stored bytes of a picture or track (call with `buf = NULL` for the size) |
+| `stlr_open_memory_ex`, `stlr_open_callback_ex` | | The same with `stlr_limits` (API 2) |
+| `stlr_get_info`, `stlr_timeline_json` | L1 | Canvas, fps, duration and counts; the timeline as JSON |
+| `stlr_entry_read` | L1 | The stored bytes of a picture or track (pass `buf = NULL` to get the size) |
 | `stlr_get_track` | L1 | Track type, media type, language, title, start |
-| `stlr_frame_at` | L2 | Base + draw commands at a time |
+| `stlr_frame_at` | L2 | The base and draw commands at a time |
 | `stlr_next_change` | L2 | When the frame changes next |
 | `stlr_runs` | L2 | Runs of identical frames |
 | `stlr_render` | L3 | The finished frame as RGBA |
-| `stlr_close`, `stlr_last_error`, `stlr_error_string` | | Cleanup and messages |
-| `stlr_builder_new`, `_scene`, `_picture`, `_pixels`, `_rect`, `_track`, `_chapter`, `_background` | Encoder | Describe a video (API version 3) |
-| `stlr_builder_finish`, `stlr_bytes_free`, `stlr_builder_error`, `stlr_builder_free` | Encoder | Encode to bytes; messages; cleanup |
-| `stlr_build_project` | Encoder | A project file to an `.stlr` file, like `stlr build` |
+| `stlr_close`, `stlr_last_error`, `stlr_error_string` | | Cleanup and error messages |
+| `stlr_builder_new`, `_scene`, `_picture`, `_pixels`, `_rect`, `_track`, `_chapter`, `_background` | Encoder | Describe a video (API 3) |
+| `stlr_builder_finish`, `stlr_bytes_free`, `stlr_builder_error`, `stlr_builder_free` | Encoder | Encode it to bytes; messages; cleanup |
+| `stlr_build_project` | Encoder | Turn a project file into an `.stlr` file, like `stlr build` |
 
-Opaque handles, plain structs, explicit error codes: stable across releases (semantic versioning).
+Handles are opaque, structs are plain, and every call returns an error code. Calls and structs are only ever added, never changed; `stlr_api_version()` says which are there ([VERSIONING.md](VERSIONING.md)).
 
 ## Encoder
 
-The encoder does the work that makes files small, all of it on the visual side:
+All the encoder's work is on the pictures:
 
-- **Dedup:** exact (pixel hash) and perceptual (dHash candidates confirmed by a block-wise pixel check), so the same
-  picture saved as PNG and JPEG is stored once, while a picture with one changed label is kept.
-- **Sizing:** each picture is stored at the size the tier needs for its largest use, including the deepest zoom,
-  never upscaled.
-- **Storage choice:** JPEG and WebP inputs pass through unchanged; other inputs become lossless WebP when that costs
-  at most 1.5× a JPEG, else JPEG. Alpha and "keep exact" pictures stay lossless.
-- **Order:** entries are written in first-use order behind the index (fast start).
-- **Speed:** pictures are analysed (decoded, hashed) in parallel ahead of time when the project lists them, and
-  once per distinct file otherwise; encoding runs on all cores. A lossless trial on a sample of rows skips the
-  full lossless WebP attempt for photos and grain, where it cannot win. `stlr build -v` logs each step.
+- **Each picture once.** Pictures are matched by their pixels, and also by a perceptual check (a 64-bit image hash to find candidates, then a block-by-block pixel comparison). The same picture saved as PNG and as JPEG is stored once; a picture with one changed label is kept.
+- **The size it is shown at.** Each picture is stored at the size its largest use needs for the tier, including the deepest zoom, and never enlarged.
+- **A format per picture.** JPEG and WebP files that need no resizing are copied unchanged. Other pictures become lossless WebP when that is at most 1.5 times the size of a JPEG, otherwise JPEG at quality 90. Pictures with transparency, and pictures marked lossless, stay lossless.
+- **Fast-start order.** Pictures are written in the order they are first shown, after the index and timeline.
+- **Speed.** Pictures are decoded and compared on all cores, once per file, and encoded on all cores. Photos skip the lossless WebP attempt when a sample of rows shows it cannot win. `stlr build -v` logs what each step costs.
 
-Tracks are added as given (`add_track(bytes, mime, start, lang, …)`), never re-encoded. Converting audio to
-something else is the job of the caller or the CLI (which uses ffmpeg when asked).
+Tracks are stored exactly as given (`add_track(track, bytes)`); the encoder never re-encodes audio. Convert audio before adding it if you need a different codec.
 
-### Ways in
+### Ways to make a file
 
-| Host | Interface |
+| From | Use |
 |---|---|
-| Rust | `stlr_encode::Builder` (`picture`, `layer`, `rect`, `scene`, `add_track`, `chapter`, `write`) |
-| Any language | the same through `stlr-capi` (`stlr_builder_*`, `stlr_build_project`) |
-| Python | `stlr.Builder`, `stlr.build_project` (through the C library) |
-| Node, browsers | `stlr build` (encoding is not in `stlr-wasm`) |
-| Editors, generators, no code | a documented **project JSON** (pictures by path, scenes, layers, tracks) → `stlr build project.json out.stlr` |
-| Anything that only plays MP4 | `stlr to-mp4` (renders through L3 and pipes frames to ffmpeg; tracks are copied unchanged) |
+| Rust | `stlr_encode::Builder`: `layer`, `rect`, `scene`, `add_track`, `chapter`, then `write_file` or `to_bytes` |
+| C and other languages | `stlr_builder_*` and `stlr_build_project` in the C library |
+| Python | `stlr.Builder`, `stlr.build_project` |
+| Editors, scripts, no code | A [project JSON](PROJECT.md) and `stlr build project.json out.stlr` |
 
-Image encoding uses mature libraries (libwebp, mozjpeg in baseline mode) in the encoder only; the decoder stays pure
-Rust. The project JSON format is in [PROJECT.md](PROJECT.md).
+Browsers and Node can play files but not make them; the WebAssembly build has no encoder.
 
-## Integrations (after the core)
+## Integrations
 
-Thin layers over the C API, in order of reach:
-
-1. **ffmpeg** (`--enable-libstlr`, the pattern ffmpeg uses for libdav1d): mpv, ffplay, OBS, Kodi, HandBrake and many
-   Android players.
-2. **Android Media3 / ExoPlayer** extension: custom extractor + renderer.
-3. **GStreamer** plugin (Rust).
-4. **VLC** module.
-5. **Web**: WebAssembly + a `<stlr-video>` element.
-6. **Apple**: Swift package rendering into a view or layer (AVFoundation does not take custom containers).
-
-Every host can also fall back to `stlr to-mp4`.
+| Host | Status |
+|---|---|
+| Web pages | Done: the npm package and the [web player](../player/README.md) |
+| Any app that plays MP4 | Done: `stlr to-mp4` exports the same frames with the same audio |
+| ffmpeg (and through it mpv, ffplay, OBS, Kodi, HandBrake) | Planned: a demuxer using the C library |
+| Android Media3 / ExoPlayer | Planned: an extension over a JNI build |
+| GStreamer, VLC | Planned: plugins over the C library |
+| Apple platforms | Planned: a Swift package that draws into a view |
 
 ## Licence
 
-MIT for all code (see `LICENSE`). The format is free to implement, with no royalties.
+All code is MIT licensed ([LICENSE](../LICENSE)). Anyone may implement the format, with no royalties.

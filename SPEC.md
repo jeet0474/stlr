@@ -1,14 +1,10 @@
-# STLR format specification — version 2 (draft)
+# STLR format specification, version 2 (draft)
 
-Status: **draft**, frozen once the Rust reference passes the conformance suite (see `docs/ROADMAP.md`).
-The key words MUST, SHOULD and MAY are used as in RFC 2119.
+Status: **draft**. The reference implementation passes every conformance file; the spec will be frozen after a final review ([roadmap](docs/ROADMAP.md)). The key words MUST, SHOULD and MAY are used as in RFC 2119.
 
-STLR (Stillreel, extension `.stlr`, media type `video/x-stlr` until registered) stores image-based video:
-lectures, tutorials, explainers, slideshows, storyboards, podcasts with artwork.
+STLR (Stillreel, extension `.stlr`, media type `video/x-stlr` until registered) stores video made of still pictures: lectures, tutorials, explainers, slideshows, storyboards, podcasts with artwork.
 
-The format does **one new thing**: the **visual track**. Each unique picture is stored once and a timeline says where
-and when it is drawn (scenes, layers, fades, pan and zoom). Everything else (audio, subtitles, chapters, attachments)
-is stored **exactly as in other containers**: standard files in standard codecs, kept byte-for-byte.
+The format does **one new thing**: the **visual track**. Each different picture is stored once, and a timeline says where and when it is drawn (scenes, layers, fades, pan and zoom). Everything else (audio, subtitles, chapters, attachments) is stored **as in other containers**: ordinary files in ordinary codecs, kept byte for byte.
 
 Version 1 was used only by the pre-release Python prototype. Decoders are not required to read it.
 
@@ -46,15 +42,13 @@ Every chunk is `type (4 bytes) | length (u64) | payload (length bytes)`.
 | `TIME` | the timeline: zlib-compressed UTF-8 JSON (section 2) |
 | `ASET` | `id (u32) | kind (4 bytes) | data` |
 
-Index `offset` and `length` point at the **data bytes** of an entry (for `ASET`, after its 8-byte id+kind prefix;
-for `TIME`, the compressed JSON). Entry id `0` is the timeline, kind `TIME`. Ids are unique.
+Index `offset` and `length` point at the **data bytes** of an entry (for `ASET`, after its 8-byte id+kind prefix; for `TIME`, the compressed JSON). Entry id `0` is the timeline, kind `TIME`. Ids are unique.
 
 Readers MUST NOT need any chunk other than the index to find data. Unknown chunk types MUST be skipped.
 
 ### 1.3 Footer
 
-`index offset (u64) | STLR`. Readers MAY locate the index through the footer (works for any layout) or, when the
-fast-start flag is set, read it directly after the header (works for streaming before the file is complete).
+`index offset (u64) | STLR`. Readers MAY locate the index through the footer (works for any layout) or, when the fast-start flag is set, read it directly after the header (works for streaming before the file is complete).
 
 ### 1.4 Entry kinds
 
@@ -64,8 +58,7 @@ fast-start flag is set, read it directly after the header (works for streaming b
 | `jpg ` `png ` `webp` | a picture, complete standard file | 3 |
 | `trak` | a complete standard media file for a non-visual track | 5 |
 
-Future picture codecs (`avif`, `jxl `, `heic`) MUST be listed in the timeline's `req` (2.1) so older decoders refuse
-the file instead of drawing it wrong.
+Future picture codecs (`avif`, `jxl `, `heic`) MUST be listed in the timeline's `req` (2.1) so older decoders refuse the file instead of drawing it wrong.
 
 ### 1.5 Validation (decoders MUST)
 
@@ -156,17 +149,14 @@ Layers with an unknown shape (neither `a` nor `r`) MUST be ignored.
 1. Find the scene with `t0 ≤ t < t1`. If none, the frame is `bg`.
 2. `el = t − t0`. A layer is active when it has no `t`, or `w0 ≤ el < w1`.
 3. Opacity of an active picture layer: `min(1, (el − start) / fi)` when `fi > 0`, where `start` is `w0` or 0; else 1.
-4. Base canvas: if any active layer has opacity < 1 and this is not the first scene, the base is the **last frame of
-   the previous scene** (a cross-fade); otherwise `bg`.
+4. Base canvas: if any active layer has opacity < 1 and this is not the first scene, the base is the **last frame of the previous scene** (a cross-fade); otherwise `bg`.
 5. Draw active layers in order: pictures with their alpha channel multiplied by the opacity; rectangles opaque.
 
-Scaling filters are implementation-defined. Conformance (section 6) compares draw lists exactly and pixels within a
-tolerance.
+Scaling filters are implementation-defined. Conformance (section 6) compares draw lists exactly and pixels within a tolerance.
 
 ### 3.4 Animation (feature `"anim"`)
 
-A picture layer MAY carry `crop1` (source window at the end) and/or `to` (destination rectangle at the end).
-Progress `p` runs from 0 to 1 over the layer's window `t`, or over the whole scene:
+A picture layer MAY carry `crop1` (source window at the end) and/or `to` (destination rectangle at the end). Progress `p` runs from 0 to 1 over the layer's window `t`, or over the whole scene:
 
 - `p = clamp((el − w0) / (w1 − w0), 0, 1)`
 - `ease: "inout"` applies smoothstep `p² (3 − 2p)`; default linear.
@@ -178,8 +168,7 @@ Pan, zoom and Ken Burns moves are all expressed this way. A file using them MUST
 
 - Stored as complete JPEG, PNG or WebP files (lossy or lossless, with or without alpha). Decoders MUST support all three.
 - One stored picture MAY be used by any number of layers, scenes and animations. Reuse is the point of the format.
-- Encoders SHOULD store each picture at the size the tier needs for its largest on-screen use (including the
-  deepest zoom), never larger than the source.
+- Encoders SHOULD store each picture at the size the tier needs for its largest on-screen use (including the deepest zoom), never larger than the source.
 
 ---
 
@@ -199,8 +188,7 @@ The tier is a hint for players and tools; drawing is the same for every tier.
 
 ## 5. Non-visual tracks
 
-Audio, subtitles and attachments are stored **unchanged, as complete standard files**, one `trak` entry per track,
-and described in `tracks`:
+Audio, subtitles and attachments are stored **unchanged, as complete standard files**, one `trak` entry per track, and described in `tracks`:
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -213,11 +201,9 @@ and described in `tracks`:
 | `default` | bool | Selected by default within its type. |
 | `role` | string | Optional: `cover` for an attachment that is cover art. |
 
-Decoders do **not** decode these tracks. They hand the bytes and `mime` to the platform's own decoders, exactly as
-players do for MP4 and MKV. Any number of tracks per type is allowed.
+Decoders do **not** decode these tracks. They hand the bytes and `mime` to the platform's own decoders, exactly as players do for MP4 and MKV. Any number of tracks per type is allowed.
 
-Compatibility guidance (not a restriction): for the widest playback, use AAC in MP4 (`audio/mp4`) or MP3 for audio,
-and WebVTT or SubRip for subtitles. All of these play on Android 6 and in every major browser.
+Compatibility guidance (not a restriction): for the widest playback, use AAC in MP4 (`audio/mp4`) or MP3 for audio; both play on Android 6 and in every major browser. For subtitles, WebVTT is the format browsers show natively; SubRip is common in desktop and Android players.
 
 ---
 

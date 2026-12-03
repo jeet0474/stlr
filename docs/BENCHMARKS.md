@@ -1,7 +1,6 @@
 # Benchmarks
 
-Measured with the Python prototype encoder and player, 2 December 2026.
-[All charts on one sheet](images/stlr_results_sheet.png).
+Measured with the Python prototype encoder and player, 2 December 2026. [All charts on one sheet](images/stlr_results_sheet.png).
 
 ## Method
 
@@ -12,8 +11,7 @@ Measured with the Python prototype encoder and player, 2 December 2026.
 - Two MP4 settings, both H.264 (x264) at CRF 23:
   - **Typical**: 30 fps, what normal tools export.
   - **Best tuned**: variable frame rate, repeated frames dropped. The smallest H.264 for still-heavy video.
-- **Quality**: PSNR of each format against frames drawn straight from the original pictures.
-  37 dB and above looks identical; "exact" means pixel-identical.
+- **Quality**: PSNR of each format against frames drawn straight from the original pictures. 37 dB and above looks identical; "exact" means pixel-identical.
 
 ## 1. File size
 
@@ -30,10 +28,8 @@ Measured with the Python prototype encoder and player, 2 December 2026.
 **Reading it**
 
 - STLR always stores the pictures more compactly: **1.6× to 31×** smaller than the best MP4's video stream.
-- How much that changes the whole file depends on how much of the file is audio. In narrated slide videos the voice
-  is most of the file, so the whole-file gain over a tuned MP4 is small (1.1–1.4×); over a typical export it is 2.2–3.4×.
-- The big wins come from **motion over reused pictures**: MP4 encodes every moving frame, STLR stores the picture
-  once plus a few numbers.
+- How much that changes the whole file depends on how much of the file is audio. In narrated slide videos the voice is most of the file, so the whole-file gain over a tuned MP4 is small (1.1–1.4×); over a typical export it is 2.2–3.4×.
+- The big wins come from **motion over reused pictures**: MP4 encodes every moving frame, STLR stores the picture once plus a few numbers.
 
 ## 2. Quality
 
@@ -47,8 +43,7 @@ Measured with the Python prototype encoder and player, 2 December 2026.
 | Photo slideshow | **58.1 dB** | 37.1 dB | 37.1 dB |
 | Video podcast | **42.6 dB** | 40.0 dB | 40.4 dB |
 
-STLR is smaller **and** closer to the source in every case. Slides, screenshots and diagrams are kept lossless or
-passed through untouched.
+STLR is smaller **and** closer to the source in every case. Slides, screenshots and diagrams are kept lossless or passed through untouched.
 
 ## 3. Scaling with unique pictures
 
@@ -62,8 +57,7 @@ An 8-minute narrated lecture with 48 scenes, using 4 to 48 different slides:
 | 16 | 4.7 MB | 5.8 MB | 9.7 MB |
 | 48 | 5.3 MB | 5.9 MB | 9.8 MB |
 
-STLR pays about 17 KB per extra slide; MP4 pays for every scene whether or not the slide is new.
-The narration (4.5 MB) is the same in all three.
+STLR pays about 17 KB per extra slide; MP4 pays for every scene whether or not the slide is new. The narration (4.5 MB) is the same in all three.
 
 ## 4. Short demos
 
@@ -92,8 +86,7 @@ The photo slideshow (18 photos, 40 MB of source files, no reuse) at each tier:
 | 1 | 1080p | 28.9 MB |
 | 2 | 4K class | 40.0 MB (the source files, untouched) |
 
-The best-tuned 1080p MP4 needs 56.3 MB of video for the same slideshow. Pan and zoom need more pixels than the screen,
-so tier 1 keeps about 1.6 MB per photo.
+The best-tuned 1080p MP4 needs 56.3 MB of video for the same slideshow. Pan and zoom need more pixels than the screen, so tier 1 keeps about 1.6 MB per photo.
 
 ## Where STLR does not help much
 

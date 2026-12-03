@@ -1,80 +1,75 @@
 # How it works
 
-## The problem
+STLR is for videos made of still pictures: lectures, tutorials, explainers, slideshows, podcasts with artwork. It stores each picture once and keeps a small timeline that says when and where to draw it. Sound and subtitles are stored exactly as an MP4 stores them.
 
-A typical explainer or lecture shows a handful of pictures for minutes at a time, cuts back to earlier ones, and
-slowly zooms or pans across them. A video codec like H.264 sees only frames:
+## Why ordinary video wastes space here
 
-- **Every cut costs a new keyframe.** H.264 remembers only a few recent frames, so a slide that comes back is sent
-  again in full.
-- **Every frame of a pan or zoom is encoded.** A 10-second zoom over one diagram becomes 300 encoded frames.
-- **Fine detail is lost.** Small text and sharp edges are softened by lossy video compression.
+A lecture shows a few slides for minutes at a time, goes back to earlier ones, and sometimes zooms into a detail. A video codec such as H.264 only sees a stream of frames, so:
 
-## The idea
+- **A slide that comes back is encoded again.** H.264 keeps at most 16 recent frames to refer to, so a slide from a minute ago is gone and has to be sent again.
+- **Every frame of a pan or zoom is encoded.** A 10-second zoom across one diagram is 300 frames at 30 fps.
+- **Small text gets soft.** Lossy video compression blurs sharp edges and fine print.
 
-Store each picture **once**, as an ordinary JPEG, PNG or WebP, and add a small **timeline** that says what to draw:
+## What STLR stores instead
+
+Each picture is an ordinary JPEG, PNG or WebP file, stored once. The timeline points at the pictures:
 
 ```
 pictures (stored once)          timeline (a few KB)
 ┌──────────┐                    scene 0  0.0 – 12.4 s   draw picture 1, full screen
-│ slide 1  │◄───────────────────scene 1 12.4 – 30.1 s   draw picture 2, fade in 0.3 s
-├──────────┤                    scene 2 30.1 – 41.0 s   draw picture 1 again        ← free
-│ slide 2  │◄───────────────────scene 3 41.0 – 55.8 s   draw picture 3, zoom 100% → 50% over the scene
-├──────────┤                                            ← motion is 4 numbers, not 450 frames
+│ slide 1  │◄───────────────────scene 1 12.4 – 30.1 s   draw picture 2, fade in over 0.3 s
+├──────────┤                    scene 2 30.1 – 41.0 s   draw picture 1 again        ← costs nothing
+│ slide 2  │◄───────────────────scene 3 41.0 – 55.8 s   draw picture 3, zooming in 2× over the scene
+├──────────┤                                            ← the zoom is 4 numbers, not 444 frames
 │ diagram  │◄──┘
 └──────────┘
 ```
 
-The player draws each frame from the pictures it already has. A still scene is drawn once and held.
+A player draws each frame from pictures it already has. A still scene is drawn once and then held.
 
-## What a file contains
+## Inside a file
 
-One file, laid out like MP4 so it can stream:
+One file, laid out so it can play while it downloads:
 
-| Part | Contents |
+| Part | What it holds |
 |---|---|
-| Header | `STLR`, version, tier, flags |
-| Index | Where every entry starts, so a player can jump straight to what it needs |
-| Timeline | Compressed JSON: scenes, layers, fades, pan and zoom, track list, chapters |
-| Pictures | JPEG, PNG or WebP files, each stored once, in the order they are first needed |
-| Tracks | Audio, subtitles, fonts, cover art: standard files stored byte-for-byte |
+| Header | `STLR`, the format version, the tier, flags |
+| Index | Where each picture and track starts, so a player can read only what it needs |
+| Timeline | Compressed JSON: scenes, layers, fades, pan and zoom, the track list, chapters |
+| Pictures | JPEG, PNG or WebP files, each stored once, in the order they are first shown |
+| Tracks | Audio, subtitles, fonts, cover art: ordinary files, stored byte for byte |
 
-With **fast start**, the index and timeline come first. A player can begin after reading a few kilobytes, fetching
-pictures just before their scenes.
+In the usual layout ("fast start") the index and timeline come first. A player can start after reading a few kilobytes and fetch each picture shortly before its scene. The exact layout is in [SPEC.md](../SPEC.md).
 
-## Only the visuals are new
+## Only the pictures are handled differently
 
-| Part of the video | STLR |
+| Part of the video | In STLR |
 |---|---|
-| Pictures | Stored once, deduplicated, sized for the target screen |
-| Motion (pan, zoom, fades) | Described by numbers in the timeline |
-| Audio | Any codec (AAC, MP3, Opus, FLAC, …), stored unchanged, as in MP4/MKV |
+| Pictures | Stored once, at the size the screen needs |
+| Motion: pan, zoom, fades | A few numbers in the timeline |
+| Audio | Any codec (AAC, MP3, Opus, FLAC and others), stored unchanged, as in MP4 or MKV |
 | Subtitles | WebVTT, SubRip or ASS files, stored unchanged |
 | Chapters, metadata, cover art | As in other containers |
 
-Players hand audio and subtitle tracks to the decoders they already use.
+A player hands the audio and subtitle tracks to the decoders it already has.
 
-## How the encoder makes it small
+## How the encoder keeps files small
 
-1. **Deduplication.** The same picture is stored once, even if it arrives as PNG once and JPEG later. A picture
-   with one changed label is kept separately.
-2. **Right-sized pictures.** Each picture is stored at the size its largest on-screen use needs, including the deepest
-   zoom, never larger than the source.
-3. **Right format per picture.** Flat graphics (slides, screenshots, diagrams) stay lossless when that is cheap;
-   photos stay or become JPEG. JPEG and WebP inputs pass through untouched.
-4. **Tiers.** One project can be written for 720p-class phones (tier 0, Android 6+), 1080p (tier 1) or 4K (tier 2).
+1. **Each picture once.** The same picture is stored once, even when it arrives once as PNG and once as JPEG. A picture with one changed label counts as a different picture and is kept.
+2. **No more pixels than needed.** Each picture is stored at the size of its largest use on screen, including the deepest zoom, and never larger than the source.
+3. **A format per picture.** Slides, screenshots and diagrams stay lossless when that costs little; photos are JPEG. JPEG and WebP files that need no resizing are copied unchanged.
+4. **Tiers.** The same project can be written for 720p-class phones (tier 0), 1080p screens (tier 1) or 4K screens (tier 2).
 
-## How a player draws a frame at time t
+## How a player draws the frame at time t
 
 1. Find the scene that covers `t`.
-2. Pick its active layers (pictures and rectangles) and their opacity.
-3. If a layer is fading in, start from the previous scene's last frame (cross-fade); otherwise from the background.
-4. Draw the layers in order, applying crop and position for pan and zoom.
+2. Take the layers visible at `t`: pictures and rectangles, each with its opacity.
+3. If a layer is fading in, start from the last frame of the scene before (a cross-fade). Otherwise start from the background colour.
+4. Draw the layers in order, using each layer's crop and position for pan and zoom.
 
-Players can stop at any of three levels: read the pictures and draw them themselves, ask for a ready list of draw
-commands, or ask for finished pixels. See [Architecture](ARCHITECTURE.md).
+A player can use the library at three levels: get the pictures and draw them itself, get a list of draw commands per frame, or get finished pixels. [Architecture](ARCHITECTURE.md) describes them.
 
-## Compatibility
+## Playing it anywhere
 
-- Pictures use JPEG, PNG and WebP, which every Android version from 6 on, every browser and every desktop can decode.
-- Any app that only plays MP4 can use a converted copy: the encoder exports MP4 from the same frames.
+- JPEG, PNG and WebP decode on Android 6 and later, in every current browser, and on every desktop system.
+- For apps that only play MP4, `stlr to-mp4` makes an MP4 from the same frames, with the same audio bytes.

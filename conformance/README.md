@@ -24,13 +24,9 @@ Each `NAME.json` holds:
 | `frame_count`, `runs` | Frames on the `fps` grid, and runs of identical frames as `[first, count]` |
 | `frames` | Per listed time `t`: the draw list `frame` and `next_change` (the next time the frame may change, or null) |
 
-A draw list is `{"scene": index or null, "base": {"bg": [r, g, b]} or {"prev": t}, "draws": [...]}`, where each
-draw is `{"type": "picture", "id", "layer", "src", "dst", "opacity"}` or `{"type": "rect", "layer", "dst", "color",
-"stroke"}`. `src` is the source window as fractions of the picture, `dst` is in canvas pixels, and a `prev` base
-means "start from the frame at time `prev`" (a cross-fade).
+A draw list is `{"scene": index or null, "base": {"bg": [r, g, b]} or {"prev": t}, "draws": [...]}`, where each draw is `{"type": "picture", "id", "layer", "src", "dst", "opacity"}` or `{"type": "rect", "layer", "dst", "color", "stroke"}`. `src` is the source window as fractions of the picture, `dst` is in canvas pixels, and a `prev` base means "start from the frame at time `prev`" (a cross-fade).
 
-Compare numbers with a tolerance of 1e-9, and key order doesn't matter. A renderer matches each reference frame at
-45 dB PSNR or better; scaling filters may differ.
+Compare numbers with a tolerance of 1e-9, and key order doesn't matter. A renderer matches each reference frame at 45 dB PSNR or better; scaling filters may differ.
 
 ## Invalid files
 
@@ -47,13 +43,8 @@ node bindings/js/build.js && node bindings/js/conformance.js # the WebAssembly d
 cargo run -p stlr-conformance --bin generate                 # regenerate after changing the cases
 ```
 
-The cases are defined in `src/lib.rs`. The files are generated, never edited by hand, and a test fails if they're out
-of date.
+The cases are defined in `src/lib.rs`. The files are generated, never edited by hand, and a test fails if they're out of date.
 
 ## Robustness
 
-`cargo test -p stlr-conformance --test robustness` damages these files in many ways (bit flips, boundary values in
-header and index fields, truncation, damaged pictures, odd timeline values) and pushes each result through every
-decoder entry point. Nothing may panic, hang or run out of memory. Set `STLR_MUTATIONS=1000000` for a long run.
-The libFuzzer targets in [`../fuzz`](../fuzz) run the same checks with coverage guidance; CI runs them on every push
-and for longer every night.
+`cargo test -p stlr-conformance --test robustness` damages these files in many ways (bit flips, boundary values in header and index fields, truncation, damaged pictures, odd timeline values) and pushes each result through every decoder entry point. Nothing may panic, hang or run out of memory. Set `STLR_MUTATIONS=1000000` for a long run. The libFuzzer targets in [`../fuzz`](../fuzz) run the same checks with coverage guidance; CI runs them on every push and for longer every night.

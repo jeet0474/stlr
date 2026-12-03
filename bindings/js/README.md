@@ -1,8 +1,6 @@
 # stlr (JavaScript)
 
-The [STLR](https://github.com/jeet0474/stlr) decoder for browsers and Node: one script with the WebAssembly module
-inside, no dependencies. It reads files and gives the draw list for any time; your page draws it (the
-[web player](https://github.com/jeet0474/stlr/tree/main/player) shows how).
+The [STLR](https://github.com/jeet0474/stlr) decoder for browsers and Node: one script with the WebAssembly module inside, no dependencies. It reads files and gives the draw list for any time; your page draws it (the [web player](https://github.com/jeet0474/stlr/tree/main/player) shows how).
 
 ```js
 const STLR = require('stlr');              // Node; in a page, <script src="stlr.js"> defines STLR

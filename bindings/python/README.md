@@ -1,7 +1,6 @@
 # stlr (Python)
 
-Read and write [STLR](https://github.com/jeet0474/stlr) videos. The wheel includes the STLR C library; nothing else
-is needed.
+Read and write [STLR](https://github.com/jeet0474/stlr) videos. The wheel includes the STLR C library; nothing else is needed.
 
 ```python
 import stlr
