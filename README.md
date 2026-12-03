@@ -20,11 +20,23 @@ Each MP4 is made from the STLR file's frames and carries the same audio bytes, s
 
 Slides, screenshots and diagrams come out pixel for pixel the same as the source. Photos come out closer to the source than in the MP4. When narration is most of the file, the whole file shrinks less than the pictures do.
 
+## Why use it
+
+- **Smaller files.** See above. When a video keeps showing new pictures or cutting back to earlier ones, the space saved grows with length (with one still picture for minutes on end, both files end up close to the audio's size): worked out from the measured costs, a 60-minute zoom-and-pan explainer is about 45 MB as STLR against 362 MB as a best-tuned MP4 ([longer videos](docs/BENCHMARKS.md#6-longer-videos)).
+- **Keep STLR, make MP4 when needed.** An MP4 made with `stlr to-mp4` has the same frames every time, so a library can store only the STLR files and export an MP4 for an upload, then delete it. The five videos above take 47 MB as STLR against 96 MB as best-tuned MP4s and 119 MB as typical exports. The cost is the export time: 25 seconds to under 4 minutes per video here. ([storage](docs/BENCHMARKS.md#8-storing-stlr-instead-of-mp4))
+- **Sharp text.** Slides and screenshots stay exact, so small text reads well on a phone.
+- **Fast to make and to change.** Building the file was 7 to 87 times faster than exporting the MP4, and fixing one slide changes one picture, not the whole video ([time](docs/BENCHMARKS.md#7-time-to-make-and-to-play)).
+- **Fast seeking.** Any moment can be drawn on its own: 11 to 96 ms per seek in the web player, against 210 to 244 ms for the MP4.
+
 ## What it is for, and what not
 
-It fits videos where pictures stay on screen for a while, come back, or move slowly ([use cases](docs/USE-CASES.md)). It is not for camera footage, screen recordings with constant motion, or games.
+It fits videos where pictures stay on screen for a while, come back, or move slowly ([use cases](docs/USE-CASES.md)). Where MP4 is still the better choice ([STLR and MP4 compared](docs/USE-CASES.md#compared-with-mp4)):
 
-An STLR file is made where the video is made, from the original pictures: by an editor or a script through a [project JSON](docs/PROJECT.md), or through the encoder library. It converts to MP4 (`stlr to-mp4`), but an MP4 cannot be turned into STLR, because the MP4 no longer has the original pictures.
+- **Reach.** MP4 plays on every device and video site. STLR needs the [web player](player/README.md) or the library; course platforms and video sites take MP4, so convert with `stlr to-mp4` to upload.
+- **Content.** STLR is not for camera footage, screen recordings with constant motion, or games.
+- **Maturity.** The format is a draft, and video editors cannot export STLR yet.
+
+An STLR file is made where the video is made, from the original pictures: by a script or tool through a [project JSON](docs/PROJECT.md), or through the encoder library. It converts to MP4 (`stlr to-mp4`), but an MP4 cannot be turned into STLR, because the MP4 no longer has the original pictures.
 
 ## Status
 

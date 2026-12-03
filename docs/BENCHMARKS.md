@@ -98,6 +98,83 @@ The photo slideshow (18 photos, 40.0 MB of source files, none reused) written at
 
 The best-tuned 1080p MP4 needs 56.3 MB of video for the same slideshow. At tier 1 each photo is kept larger than a 1080p screen (about 1.6 MB per photo), because the slow zooms need the extra pixels.
 
+## 6. Longer videos
+
+![File size by video length](images/6_size_vs_length.png)
+
+The videos above are 3 to 11 minutes long, so the files are only a few MB. Longer videos were worked out from the costs already measured, not encoded one by one:
+
+- An MP4 grows in step with length: every minute adds the same amount of video and audio.
+- An STLR file adds the same audio per minute, plus the size of each new picture. Moving or showing a picture again adds only a few bytes to the timeline.
+
+That gives two bounds, and a real video sits between them:
+
+- **New pictures keep coming at the measured rate** (solid lines). STLR grows in step with the MP4, so the ratio stays where it was measured. A 60-minute lecture is about 39 MB as STLR and 56 MB as a best-tuned MP4.
+- **No new pictures, the video cuts back to the same ones** (dashed lines). The picture cost stays fixed while the MP4 keeps growing, so the ratio rises towards a ceiling. The ceiling is the MP4's size per minute divided by the audio's: about 10.4× for the explainer and 1.6× for the lecture.
+
+| Video | Ratio as measured | Ceiling with full reuse | Saved at 60 min | Saved at 120 min |
+|---|---|---|---|---|
+| Explainer, zoom and pan | 8.0× | 10.4× | 317 MB | 634 MB |
+| Recorded lecture | 1.4× | 1.6× | 17 MB | 34 MB |
+| Software tutorial | 1.3× | 1.4× | 13 MB | 25 MB |
+| Video podcast | 1.1× | about 1.0× (measured at 30 min) | (not worked out) | (not worked out) |
+| Photo slideshow, each photo once | 1.9× | (does not apply) | 567 MB | 1,134 MB |
+
+The "saved" columns use the smaller bound, where new pictures keep coming.
+
+What this means:
+
+- **STLR is smaller from the start.** Even the 10-second demos are 1.2 to 8.7 times smaller. There is no length at which it begins to pay off.
+- **Length alone does not raise the ratio; reuse does.** The space saved grows in step with length, so a long video saves many more MB than a short one at the same ratio.
+- **Narration sets the ceiling.** The audio is the same in both files, so the more of the file it fills, the closer both get to the audio's size. Without narration, the whole file shrinks as much as the pictures do (1.6 to 31 times, section 1).
+
+Three long videos were then encoded to check the model:
+
+| Check | STLR, predicted / measured | Best-tuned MP4, predicted / measured | Ratio, predicted / measured |
+|---|---|---|---|
+| Recorded lecture, 30 min, new slides keep coming | 19.8 / 19.9 MB | 28.6 / 29.1 MB | 1.44× / 1.46× |
+| Explainer, 20 min, new diagrams keep coming | 14.8 / 15.1 MB | 117.9 / 117.9 MB | 7.97× / 7.79× |
+| Video podcast, 30 min, the same 5 cards | 18.2 / 18.3 MB | 21.1 / 18.5 MB | 1.16× / 1.01× |
+
+The lecture and explainer land within 2%. The podcast does not: when one card stays on screen for minutes with no cuts, a tuned MP4 with a variable frame rate also costs almost nothing per minute, so both files end up close to the size of the audio. The ceiling above therefore holds only for videos that keep cutting back to earlier pictures. The chart shows the podcast as measured points only.
+
+## 7. Time to make and to play
+
+![Time to make the file](images/7_time_to_make.png)
+
+Time was recorded in the same runs, on one laptop (Intel Core i5-12500H, 16 threads, 16 GB). "Make STLR" is `stlr build`, from start to the finished file; it may also include converting the narration to AAC the first time, so it is if anything too high. "Export MP4" is `stlr to-mp4`, which draws every frame and encodes it with x264. Any MP4 export has to do that work; STLR compresses each picture once and writes the timeline.
+
+| Video | Length | Make STLR | Export best-tuned MP4 | Export typical MP4 |
+|---|---|---|---|---|
+| Recorded lecture | 5.7 min | 3.4 s | 27 s (8×) | 47 s (14×) |
+| Software tutorial | 5.7 min | 3.4 s | 25 s (7×) | 49 s (14×) |
+| Explainer, zoom and pan | 3.3 min | 1.8 s | 101 s (56×) | 89 s (49×) |
+| Photo slideshow | 2.9 min | 2.5 s | 217 s (87×) | 209 s (84×) |
+| Video podcast | 10.7 min | 9.8 s | 103 s (11×) | 175 s (18×) |
+
+- **Making the file is 7 to 87 times faster.** The gap is widest where the MP4 has many moving frames to encode (zoom, pan, photos) and narrowest for still slides.
+- **The STLR time follows the pictures, not the length.** It grows with the number and size of the pictures. The MP4 time grows with every minute.
+- **Playback costs the same or less.** In the web player in Edge, playing used 11 to 27% of one CPU core against 20 to 30% for the same video as MP4, and seeking took 11 to 96 ms against 210 to 244 ms ([development record](DEVELOPMENT.md)).
+
+## 8. Storing STLR instead of MP4
+
+An MP4 made from an STLR file with `stlr to-mp4` has the same frames every time. A video library can therefore keep only the STLR files and export an MP4 when a platform needs an upload, then delete it.
+
+| Video | Stored as STLR | Best-tuned MP4 | Typical MP4 | Time to export the best-tuned MP4 |
+|---|---|---|---|---|
+| Recorded lecture | 3.7 MB | 5.3 MB (31% less) | 8.2 MB (55% less) | 27 s |
+| Software tutorial | 3.6 MB | 4.8 MB (25% less) | 8.7 MB (58% less) | 25 s |
+| Explainer, zoom and pan | 2.5 MB | 20.0 MB (87% less) | 20.0 MB (87% less) | 101 s |
+| Photo slideshow | 30.6 MB | 58.1 MB (47% less) | 58.1 MB (47% less) | 217 s |
+| Video podcast | 7.0 MB | 7.5 MB (7% less) | 23.8 MB (70% less) | 103 s |
+| **All five** | **47.4 MB** | 95.7 MB (50% less) | 118.7 MB (60% less) | |
+
+The percentages say how much less space the STLR file needs than that MP4.
+
+- **The saving follows the kind of video.** It is largest for zoom and pan (the explainer) and smallest for narrated stills, where the audio is most of the file.
+- **The cost is time.** Each upload needs an export first: 25 seconds to under 4 minutes for these videos on one laptop. Exporting grows with length, so a 60-minute zoom-heavy video takes tens of minutes. Keeping STLR pays off most for an archive where uploads are occasional.
+- **Nothing is lost by converting later.** The MP4 is made from the same frames whenever it is exported. Only the MP4's own compression (H.264 at CRF 23 here) lowers its quality, as it would for any export.
+
 ## Where STLR helps little
 
 - **Narrated still slides against a carefully tuned MP4.** The pictures shrink 5 to 6 times, but the voice is most of the file.
