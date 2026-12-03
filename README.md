@@ -1,42 +1,54 @@
 # STLR
 
-**A video format for image-based video: every picture is stored once, and a small timeline says when and where to draw it.**
+**A video format for videos made of still pictures: each picture is stored once, and a small timeline says when and where to show it.**
 
-Lectures, tutorials, explainers, slideshows and podcasts with artwork are mostly still pictures. MP4 re-encodes those pictures over and over, at every cut and every frame of a pan or zoom. STLR stores each picture once and describes the motion, so the visual part of the file gets much smaller while looking as good or better. Audio and subtitles are stored exactly as in MP4 or MKV.
+Lectures, tutorials, explainers, slideshows and podcasts with artwork are mostly still pictures. An MP4 encodes those pictures again and again: at every cut back to an earlier slide, and in every frame of a pan or zoom. STLR stores each picture once and describes the motion with a few numbers, so the pictures take far less space and stay sharp. Audio and subtitles are stored exactly as in an MP4.
 
 ![The same video as STLR and as MP4](docs/images/1_same_video_stlr_vs_mp4.png)
 
-## Results at a glance
+## Results
 
-Same frames, same audio in both files. Measured with the prototype encoder ([details](docs/BENCHMARKS.md)).
+Each MP4 is made from the STLR file's frames and carries the same audio bytes, so only the way the pictures are stored differs. Measured on 3 December 2026 with the Rust encoder and `stlr to-mp4` ([how, and all the numbers](docs/BENCHMARKS.md)).
 
-| Video | STLR | Best-tuned MP4 | Picture data |
+| Video | STLR | Best-tuned MP4 | Pictures alone |
 |---|---|---|---|
-| Explainer, 3.3 min, diagrams with zoom/pan | **2.5 MB** | 20.0 MB | 31× smaller |
+| Explainer, 3.3 min, diagrams with zoom and pan | **2.5 MB** | 20.0 MB | 31× smaller |
 | Recorded lecture, 5.7 min, 20 slides | **3.7 MB** | 5.3 MB | 5.8× smaller |
-| Software tutorial, 5.7 min, 10 screenshots | **3.6 MB** | 4.8 MB | 5.6× smaller |
+| Software tutorial, 5.7 min, 10 screenshots | **3.6 MB** | 4.8 MB | 5.5× smaller |
 | Photo slideshow, 2.9 min, 18 photos | **30.6 MB** | 58.1 MB | 1.9× smaller |
-| Video podcast, 10.7 min, cover + chapters | **7.0 MB** | 7.5 MB | 1.6× smaller |
+| Video podcast, 10.7 min, a cover and chapter cards | **7.0 MB** | 7.5 MB | 1.6× smaller |
 
-STLR's pictures are pixel-identical to the source for slides, screenshots and diagrams, and closer to the source than MP4 for photos.
+Slides, screenshots and diagrams come out pixel for pixel the same as the source. Photos come out closer to the source than in the MP4. When narration is most of the file, the whole file shrinks less than the pictures do.
+
+## What it is for, and what not
+
+It fits videos where pictures stay on screen for a while, come back, or move slowly ([use cases](docs/USE-CASES.md)). It is not for camera footage, screen recordings with constant motion, or games.
+
+An STLR file is made where the video is made, from the original pictures: by an editor or a script through a [project JSON](docs/PROJECT.md), or through the encoder library. It converts to MP4 (`stlr to-mp4`), but an MP4 cannot be turned into STLR, because the MP4 no longer has the original pictures.
 
 ## Status
 
-In development. The Rust decoder (draw lists, finished frames, C interface, Python binding, WebAssembly for browsers) and encoder (`stlr build` from a [project JSON](docs/PROJECT.md), or from code in Rust, C and Python) are done, plus `stlr to-mp4` and a [web player](player/README.md) that plays STLR and ordinary video files. See [Usage](docs/USAGE.md) to build and try it. Build and test with `cargo test` (Rust 1.75 or newer).
+In development, version 0.1.0 not yet released. Done and tested:
+
+- the decoder (stored pictures and tracks, draw lists, finished frames) for Rust, C, Python and WebAssembly;
+- the encoder (`stlr build` from a project JSON, or from Rust, C and Python code);
+- `stlr to-mp4`, and a [web player](player/README.md) that plays STLR and ordinary video files.
+
+Build and test with `cargo test` (Rust 1.75 or newer); [Usage](docs/USAGE.md) has the details.
 
 | Document | What it covers |
 |---|---|
-| [Usage](docs/USAGE.md) | Build, command line, Rust, C and Python examples |
-| [Web player](player/README.md) | A ready-to-use player page for `.stlr` and other video files |
+| [How it works](docs/HOW-IT-WORKS.md) | The idea, what a file holds, how a player draws a frame |
+| [Use cases](docs/USE-CASES.md) | Which videos fit and which do not |
+| [Benchmarks](docs/BENCHMARKS.md) | How the numbers were made, all results with charts, the limits |
+| [Usage](docs/USAGE.md) | Install, build, the command line, Rust, C, JavaScript and Python |
 | [Project JSON](docs/PROJECT.md) | Describe a video by picture paths and build it with `stlr build` |
-| [How it works](docs/HOW-IT-WORKS.md) | The idea, what a file contains, how a player draws a frame |
-| [Benchmarks](docs/BENCHMARKS.md) | All measurements with charts, method, where STLR wins and where it does not |
-| [Use cases](docs/USE-CASES.md) | Which videos fit, which do not |
-| [Versioning](docs/VERSIONING.md), [Changelog](CHANGELOG.md) | How versions are numbered, what changed in each release |
-| [Architecture](docs/ARCHITECTURE.md) | Rust core, decoder levels, encoder, C API, integrations |
-| [Roadmap](docs/ROADMAP.md) | Phases and status |
+| [Web player](player/README.md) | A ready-to-use player page for `.stlr` and other video files |
+| [Architecture](docs/ARCHITECTURE.md) | The crates, the three decoder levels, the encoder, the C library |
 | [Format specification](SPEC.md) | The file format, version 2 (draft) |
+| [Roadmap](docs/ROADMAP.md), [Development record](docs/DEVELOPMENT.md) | What is next; how each part was checked |
+| [Versioning](docs/VERSIONING.md), [Changelog](CHANGELOG.md) | How versions are numbered; what changed in each release |
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). The format is free to implement.
+MIT, see [LICENSE](LICENSE). Anyone may implement the format, with no royalties.

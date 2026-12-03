@@ -73,3 +73,7 @@ A player can use the library at three levels: get the pictures and draw them its
 
 - JPEG, PNG and WebP decode on Android 6 and later, in every current browser, and on every desktop system.
 - For apps that only play MP4, `stlr to-mp4` makes an MP4 from the same frames, with the same audio bytes.
+
+## Making STLR files
+
+An STLR file is made from the original pictures and a description of when and where to show them: a [project JSON](PROJECT.md) for `stlr build`, or calls to the encoder from code. The conversion only goes one way. `stlr to-mp4` turns an STLR file into an MP4, but nothing turns an MP4 into STLR: an MP4 no longer holds the original pictures, only compressed frames, so the tool that made the video (a slide deck, an editor, a script) has to write the STLR file.

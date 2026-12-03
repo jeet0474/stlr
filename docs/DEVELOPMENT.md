@@ -62,3 +62,9 @@ The prototype wrote version 1 files. The decoder still reads them, converting th
   - Web player, browser CPU while playing (share of one core), against the same video as MP4: explainer 24% (MP4 27%), photos 27% (MP4 30%), lecture 11% (MP4 20%). Before, it asked for each draw list twice per screen refresh and redrew pans 60 times a second. Seeks took 11 to 96 ms (MP4: 210 to 244 ms).
 - Bug found by these runs: the web player's cross-fade canvas kept the size of the first file that faded, so a landscape video opened after a portrait one drew its fades wrong. Fixed, and the test fixtures now mix both shapes.
 - Packaging prepared: crates.io metadata, a Python wheel with the library inside, the npm package, and a release workflow. Versions follow [VERSIONING.md](VERSIONING.md).
+
+## Benchmarks re-measured with the Rust code (3 December 2026)
+
+- Every benchmark case was rebuilt with `stlr build` and exported with `stlr to-mp4`, replacing the prototype's numbers. The method is described in [BENCHMARKS.md](BENCHMARKS.md). The results agree with the prototype's within rounding.
+- A mistake in the first run was caught before publishing: two narration files with the same name ("lecture.wav" for a short demo and for the long lecture) shared one cache entry, so three long videos were measured with a few seconds of audio. The cache now keys by the whole path, and every case checks that the audio in the STLR file and in its MP4 match.
+- The charts now compute every caption from the data. Claims that had no measurement behind them were removed.
