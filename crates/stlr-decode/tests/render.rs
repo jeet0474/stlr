@@ -201,3 +201,39 @@ fn bench() {
         );
     }
 }
+
+/// Found by fuzzing: png 0.18.1 panics expanding a palette that is not whole RGB entries (here 91 bytes).
+/// The chunks carry correct checksums, so this reaches the palette in any build, not only under the fuzzer.
+#[test]
+fn png_with_broken_palette_is_an_error_not_a_panic() {
+    fn crc(bytes: &[u8]) -> u32 {
+        !bytes.iter().fold(!0u32, |c, &b| {
+            (0..8).fold(c ^ u32::from(b), |c, _| {
+                if c & 1 == 1 {
+                    0xEDB8_8320 ^ (c >> 1)
+                } else {
+                    c >> 1
+                }
+            })
+        })
+    }
+    fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+        out.extend((data.len() as u32).to_be_bytes());
+        let body = [&kind[..], data].concat();
+        out.extend(&body);
+        out.extend(crc(&body).to_be_bytes());
+    }
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    chunk(&mut png, b"IHDR", &[0, 0, 0, 16, 0, 0, 0, 16, 2, 3, 0, 0, 0]); // 16x16, 2-bit palette
+    chunk(&mut png, b"PLTE", &[40; 91]);
+    // the fuzzer's pixel data (zlib)
+    chunk(
+        &mut png,
+        b"IDAT",
+        &[
+            120, 156, 99, 248, 255, 63, 148, 129, 51, 73, 78, 242, 222, 103, 16, 209, 9, 0, 229, 91, 31, 225,
+        ],
+    );
+    chunk(&mut png, b"IEND", &[]);
+    assert!(decode_picture(Kind::PNG, &png).is_err());
+}

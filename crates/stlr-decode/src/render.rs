@@ -86,6 +86,14 @@ pub fn decode_picture(kind: Kind, data: &[u8]) -> std::result::Result<Picture, S
             let mut r = d.read_info().map_err(|e| e.to_string())?;
             let (w, h) = (r.info().width, r.info().height);
             check(w, h)?;
+            // png 0.18.1 panics while expanding a palette that is not whole RGB entries (found by fuzzing)
+            if r.info()
+                .palette
+                .as_ref()
+                .is_some_and(|p| p.len() % 3 != 0 || p.len() > 768)
+            {
+                return Err("png palette is not 1 to 256 RGB entries".into());
+            }
             let mut buf = vec![0; r.output_buffer_size().ok_or("png too large")?];
             let out = r.next_frame(&mut buf).map_err(|e| e.to_string())?;
             buf.truncate(out.buffer_size());
