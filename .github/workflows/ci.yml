@@ -9,7 +9,7 @@ on:
   push:
   pull_request:
   schedule:
-    - cron: "0 3 * * *"
+    - cron: "37 2 * * *"   # off the hour: GitHub delays or drops scheduled runs started at :00
   workflow_dispatch:
 
 env:
@@ -21,7 +21,7 @@ jobs:
     outputs:
       run: ${{ steps.check.outputs.run }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 100
       - id: check
@@ -41,20 +41,23 @@ jobs:
         os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
           targets: wasm32-unknown-unknown
-      - uses: actions/setup-node@v4
+      - uses: Swatinem/rust-cache@v2   # dependencies and build outputs, keyed by Cargo.lock
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
-      - uses: actions/setup-python@v5
+          node-version: 24
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Format
+      - name: Format, and one version in every file
         if: matrix.os == 'ubuntu-latest'
-        run: cargo fmt --all --check
+        run: |
+          cargo fmt --all --check
+          python scripts/version.py
       - name: Lint
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Rust tests (unit tests, conformance files, 1500 mutated files)
@@ -80,6 +83,11 @@ jobs:
           cargo build --profile wasm --target wasm32-unknown-unknown -p stlr-wasm
           node bindings/js/build.js
           node bindings/js/conformance.js
+      - name: Web player (built by our encoder, played by the decoder)
+        shell: bash
+        run: |
+          for f in basic demo; do target/release/stlr build player/tests/fixtures/$f.json player/tests/fixtures/$f.stlr; done
+          node player/tests/test_player.js
 
   fuzz:
     needs: changes
@@ -90,8 +98,12 @@ jobs:
       matrix:
         target: [open, timeline, picture]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2   # also keeps cargo-fuzz in ~/.cargo/bin
+        with:
+          workspaces: fuzz
+          key: ${{ matrix.target }}
       - name: Install cargo-fuzz
         run: cargo install cargo-fuzz --locked
       - name: Seed corpus
@@ -113,7 +125,7 @@ jobs:
             -max_total_time=$secs -timeout=10 -rss_limit_mb=2048
       - name: Keep crashing inputs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-${{ matrix.target }}-artifacts
           path: fuzz/artifacts/

@@ -1,0 +1,150 @@
+name: release
+
+# Versions follow docs/VERSIONING.md. To release: `python scripts/version.py X.Y.Z`, give CHANGELOG.md its
+# `## [X.Y.Z]` entry, commit, then push the tag vX.Y.Z. The tag must match every file and have a changelog entry.
+# A pre-release tag (vX.Y.Z-alpha.N, -beta.N, -rc.N) makes a GitHub pre-release and goes to npm under `next`.
+# Pushing the tag will:
+#   - build the C library (shared and static) and the stlr CLI for Linux, Windows and macOS;
+#   - build a Python wheel per platform with the library inside;
+#   - build the web player and the npm package;
+#   - attach all of it to a GitHub release.
+# Publishing to crates.io, PyPI and npm runs only when the repository has the matching secret
+# (CARGO_REGISTRY_TOKEN, PYPI_API_TOKEN, NPM_TOKEN); without them those steps say so and do nothing.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:   # SemVer tag, the same version in every file, a changelog entry
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 scripts/version.py --check "$GITHUB_REF_NAME"
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, name: linux-x64, wheel: manylinux_2_35_x86_64 }   # glibc 2.35, so the tag is true
+          - { os: windows-latest, name: windows-x64, wheel: win_amd64 }
+          - { os: macos-latest, name: macos-arm64, wheel: macosx_11_0_arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build
+        run: cargo build --release -p stlr-capi -p stlr-cli
+      - name: Test the Python binding against this build
+        shell: bash
+        run: python bindings/python/test_stlr.py
+      - name: Package the library and CLI
+        shell: bash
+        run: |
+          out=stlr-${GITHUB_REF_NAME}-${{ matrix.name }}
+          mkdir -p $out/include $out/lib $out/bin
+          cp crates/stlr-capi/include/stlr.h $out/include/
+          cp LICENSE README.md $out/
+          cd target/release
+          case "${{ matrix.name }}" in
+            windows-*) cp stlr.dll stlr.dll.lib stlr.lib ../../$out/lib/; cp stlr.exe ../../$out/bin/ ;;
+            macos-*)   cp libstlr.dylib libstlr.a ../../$out/lib/; cp stlr ../../$out/bin/ ;;
+            *)         cp libstlr.so libstlr.a ../../$out/lib/; cp stlr ../../$out/bin/ ;;
+          esac
+          cd ../..
+          printf 'prefix=${pcfiledir}/..\nincludedir=${prefix}/include\nlibdir=${prefix}/lib\n\nName: stlr\nDescription: STLR video decoder and encoder\nVersion: %s\nCflags: -I${includedir}\nLibs: -L${libdir} -lstlr\n' "${GITHUB_REF_NAME#v}" > $out/lib/stlr.pc
+          if [ "${{ runner.os }}" = "Windows" ]; then 7z a $out.zip $out >/dev/null; else tar czf $out.tar.gz $out; fi
+      - name: Python wheel
+        shell: bash
+        run: |
+          cp target/release/$(cd target/release && ls stlr.dll libstlr.so libstlr.dylib 2>/dev/null | head -1) bindings/python/stlr/
+          python -m pip install -q wheel setuptools
+          python -m pip wheel bindings/python --no-deps --no-build-isolation -w wheels
+          python -m wheel tags --platform-tag ${{ matrix.wheel }} --remove wheels/*.whl
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            stlr-*.zip
+            stlr-*.tar.gz
+            wheels/*.whl
+
+  web:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build the decoder module, the npm package and the player
+        run: |
+          cargo build --profile wasm --target wasm32-unknown-unknown -p stlr-wasm
+          node bindings/js/build.js
+          node bindings/js/conformance.js
+          (cd bindings/js && npm pack)
+          mv bindings/js/stlr-*.tgz .
+          cp LICENSE player/
+          zip -qr stlr-player-${GITHUB_REF_NAME}.zip player -x 'player/tests/*'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web
+          path: |
+            stlr-*.tgz
+            stlr-player-*.zip
+
+  release:
+    needs: [build, web]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          # release notes: this version's section of CHANGELOG.md
+          awk -v h="## [$v]" 'index($0, h) == 1 {on = 1; next} /^## \[/ {on = 0} on' CHANGELOG.md > notes.md
+          pre=""; case "$v" in *-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md $pre \
+            $(find artifacts -type f -name 'stlr*')
+      - uses: dtolnay/rust-toolchain@stable
+      - name: crates.io (needs CARGO_REGISTRY_TOKEN)
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          if [ -z "$CARGO_REGISTRY_TOKEN" ]; then echo "No CARGO_REGISTRY_TOKEN: not publishing crates."; exit 0; fi
+          for c in stlr-format stlr-decode stlr-encode stlr-cli; do cargo publish -p $c; done
+      - name: PyPI (needs PYPI_API_TOKEN)
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+        run: |
+          if [ -z "$TWINE_PASSWORD" ]; then echo "No PYPI_API_TOKEN: not publishing wheels."; exit 0; fi
+          python3 -m pip install -q twine && python3 -m twine upload artifacts/*.whl
+      - name: npm (needs NPM_TOKEN)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then echo "No NPM_TOKEN: not publishing to npm."; exit 0; fi
+          echo "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}" > ~/.npmrc
+          tag=latest; case "$GITHUB_REF_NAME" in *-*) tag=next ;; esac
+          npm publish artifacts/stlr-*.tgz --access public --tag $tag

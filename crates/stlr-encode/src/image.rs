@@ -165,11 +165,11 @@ pub(crate) fn signature(p: &Picture) -> (u64, Picture) {
     let (w, h) = (f64::from(p.width), f64::from(p.height));
     let s = (256.0 / w.max(h)).min(1.0);
     let (pw, ph) = (((w * s).round() as usize).max(1), ((h * s).round() as usize).max(1));
-    let src = rgba(p);
+    // Shrink first, then add alpha: the same pixels as shrinking an RGBA copy, without copying the full picture.
     let proxy = if s < 1.0 {
-        resample(&src, full(&src), pw, ph, Filter::Bilinear)
+        rgba(&resample(p, full(p), pw, ph, Filter::Bilinear))
     } else {
-        src
+        rgba(p)
     };
     (dhash, proxy)
 }
@@ -249,6 +249,31 @@ fn jpeg(p: &Picture) -> Result<Vec<u8>> {
     Ok(s.finish()?)
 }
 
+/// Whether lossless WebP is clearly far over `LOSSLESS_MAX_RATIO` x the JPEG, judged on 8 strips of 16 rows spread
+/// down the picture. Photos and grain take seconds to encode losslessly only to lose; this costs about an eighth.
+/// Near the threshold (within 2x) the full trial still decides.
+fn lossless_hopeless(p: &Picture) -> Result<bool> {
+    const STRIPS: usize = 8;
+    const ROWS: usize = 16;
+    let h = p.height as usize;
+    if h < STRIPS * ROWS * 2 {
+        return Ok(false);
+    }
+    let row = p.width as usize * usize::from(p.channels);
+    let mut pixels = Vec::with_capacity(STRIPS * ROWS * row);
+    for k in 0..STRIPS {
+        let y = (h - ROWS) * k / (STRIPS - 1);
+        pixels.extend_from_slice(&p.pixels[y * row..(y + ROWS) * row]);
+    }
+    let sample = Picture {
+        height: (STRIPS * ROWS) as u32,
+        pixels,
+        ..*p
+    };
+    let ratio = webp_lossless(&sample, 4)?.len() as f64 / jpeg(&sample)?.len() as f64;
+    Ok(ratio > 2.0 * LOSSLESS_MAX_RATIO)
+}
+
 /// Resize (if `target`) and encode: alpha or `lossless` -> lossless WebP; otherwise JPEG, except that a picture
 /// from a lossless source (PNG, WebP, pixels) stays lossless WebP when that costs at most 1.5x the JPEG.
 pub(crate) fn encode(input: &Input, target: Option<(u32, u32)>, lossless: bool) -> Result<(Kind, Vec<u8>)> {
@@ -263,7 +288,7 @@ pub(crate) fn encode(input: &Input, target: Option<(u32, u32)>, lossless: bool) 
         return Ok((Kind::WEBP, webp_lossless(&pic, 6)?));
     }
     let jpg = jpeg(&pic)?;
-    if kind != Some(Kind::JPG) {
+    if kind != Some(Kind::JPG) && !lossless_hopeless(&pic)? {
         let wl = webp_lossless(&pic, 4)?;
         if wl.len() as f64 <= LOSSLESS_MAX_RATIO * jpg.len() as f64 {
             return Ok((Kind::WEBP, wl));

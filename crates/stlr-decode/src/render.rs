@@ -203,32 +203,45 @@ fn clip8(v: f64) -> u8 {
 
 /// Resize the source window `bx = [x0, y0, x1, y1]` (picture pixels) of `p` to `w x h` the way players do:
 /// Lanczos when shrinking or mildly enlarging, bicubic when enlarging 2x or more.
-fn resize(p: &Picture, bx: [f64; 4], w: usize, h: usize) -> Picture {
+fn resize(p: &Picture, bx: [f64; 4], w: usize, h: usize, threads: usize) -> Picture {
     let enlarge = w as f64 / (bx[2] - bx[0]) >= 2.0 || h as f64 / (bx[3] - bx[1]) >= 2.0;
-    resample(p, bx, w, h, if enlarge { Filter::Bicubic } else { Filter::Lanczos })
+    resample_on(
+        p,
+        bx,
+        w,
+        h,
+        if enlarge { Filter::Bicubic } else { Filter::Lanczos },
+        threads,
+    )
 }
 
 /// Resize the source window `bx = [x0, y0, x1, y1]` (picture pixels, fractional allowed) of `p` to `w x h`
 /// with `filter`. Two separable passes rounded to 8 bits in between, alpha premultiplied while filtering (as PIL).
 pub fn resample(p: &Picture, bx: [f64; 4], w: usize, h: usize, filter: Filter) -> Picture {
+    resample_on(p, bx, w, h, filter, 1)
+}
+
+/// Run `f(first_row, rows)` over blocks of the `row_len`-byte rows of `buf`, on up to `threads` threads. Small
+/// buffers stay on the calling thread.
+fn par_rows(buf: &mut [u8], row_len: usize, threads: usize, f: impl Fn(usize, &mut [u8]) + Sync) {
+    let rows = buf.len() / row_len.max(1);
+    let threads = threads.min(rows).max(1);
+    if threads == 1 || buf.len() < (256 << 10) {
+        f(0, buf);
+        return;
+    }
+    let per = rows.div_ceil(threads);
+    std::thread::scope(|sc| {
+        for (i, block) in buf.chunks_mut(per * row_len).enumerate() {
+            let f = &f;
+            sc.spawn(move || f(i * per, block));
+        }
+    });
+}
+
+fn resample_on(p: &Picture, bx: [f64; 4], w: usize, h: usize, filter: Filter, threads: usize) -> Picture {
     let ch = p.channels as usize;
     let (iw, ih) = (p.width as usize, p.height as usize);
-    // straight alpha -> premultiplied for filtering, as PIL does
-    let src: Vec<u8> = if ch == 4 {
-        p.pixels
-            .chunks_exact(4)
-            .flat_map(|c| {
-                let a = u32::from(c[3]);
-                let m = |v: u8| {
-                    let t = u32::from(v) * a + 128;
-                    ((t + (t >> 8)) >> 8) as u8
-                };
-                [m(c[0]), m(c[1]), m(c[2]), c[3]]
-            })
-            .collect()
-    } else {
-        p.pixels.clone()
-    };
     let hc = coefficients(iw, bx[0], bx[2], w, filter);
     let vc = coefficients(ih, bx[1], bx[3], h, filter);
     let need_h = w != iw || bx[0] != 0.0 || bx[2] != iw as f64;
@@ -241,46 +254,76 @@ pub fn resample(p: &Picture, bx: [f64; 4], w: usize, h: usize, filter: Filter) -
     } else {
         (0, ih)
     };
+    let stride = iw * ch;
+    // Only the rows the vertical pass needs; straight alpha -> premultiplied for filtering, as PIL does.
+    let rows_in = &p.pixels[y_first * stride..y_last * stride];
+    let premultiplied: Vec<u8>;
+    let src: &[u8] = if ch == 4 {
+        premultiplied = rows_in
+            .chunks_exact(4)
+            .flat_map(|c| {
+                let a = u32::from(c[3]);
+                let m = |v: u8| {
+                    let t = u32::from(v) * a + 128;
+                    ((t + (t >> 8)) >> 8) as u8
+                };
+                [m(c[0]), m(c[1]), m(c[2]), c[3]]
+            })
+            .collect();
+        &premultiplied
+    } else {
+        rows_in
+    };
 
-    // horizontal pass over the rows the vertical pass needs
+    // horizontal pass over the rows the vertical pass needs (sums in tap order, so results match the reference)
     let rows = y_last - y_first;
     let tw = if need_h { w } else { iw };
     let mut tmp = vec![0u8; tw * rows * ch];
-    for r in 0..rows {
-        let srow = &src[(y_first + r) * iw * ch..(y_first + r + 1) * iw * ch];
-        let drow = &mut tmp[r * tw * ch..(r + 1) * tw * ch];
-        if !need_h {
-            drow.copy_from_slice(srow);
-            continue;
-        }
-        for (o, (lo, wts)) in hc.iter().enumerate() {
-            for c in 0..ch {
-                let s: f64 = wts
-                    .iter()
-                    .enumerate()
-                    .map(|(k, wt)| wt * f64::from(srow[(lo + k) * ch + c]))
-                    .sum();
-                drow[o * ch + c] = clip8(s);
+    par_rows(&mut tmp, tw * ch, threads, |first, block| {
+        for (r, drow) in block.chunks_exact_mut(tw * ch).enumerate() {
+            let srow = &src[(first + r) * stride..(first + r + 1) * stride];
+            if !need_h {
+                drow.copy_from_slice(srow);
+                continue;
+            }
+            for ((lo, wts), px) in hc.iter().zip(drow.chunks_exact_mut(ch)) {
+                let mut acc = [0f64; 4];
+                for (wt, sp) in wts.iter().zip(srow[lo * ch..].chunks_exact(ch)) {
+                    for c in 0..ch {
+                        acc[c] += wt * f64::from(sp[c]);
+                    }
+                }
+                for c in 0..ch {
+                    px[c] = clip8(acc[c]);
+                }
             }
         }
-    }
+    });
 
-    // vertical pass
-    let mut out = vec![0u8; tw * h * ch];
-    if need_v {
-        for (o, (lo, wts)) in vc.iter().enumerate() {
-            for x in 0..tw * ch {
-                let s: f64 = wts
-                    .iter()
-                    .enumerate()
-                    .map(|(k, wt)| wt * f64::from(tmp[(lo - y_first + k) * tw * ch + x]))
-                    .sum();
-                out[o * tw * ch + x] = clip8(s);
+    // vertical pass, a whole output row at a time
+    let row = tw * ch;
+    let out = if need_v {
+        let mut out = vec![0u8; row * h];
+        par_rows(&mut out, row, threads, |first, block| {
+            let mut acc = vec![0f64; row];
+            for ((lo, wts), orow) in vc[first..].iter().zip(block.chunks_exact_mut(row)) {
+                acc.fill(0.0);
+                for (k, wt) in wts.iter().enumerate() {
+                    let start = (lo - y_first + k) * row;
+                    for (a, &v) in acc.iter_mut().zip(&tmp[start..start + row]) {
+                        *a += wt * f64::from(v);
+                    }
+                }
+                for (d, &a) in orow.iter_mut().zip(&acc) {
+                    *d = clip8(a);
+                }
             }
-        }
+        });
+        out
     } else {
-        out = tmp;
-    }
+        tmp
+    };
+    let mut out = out;
 
     if ch == 4 {
         for c in out.chunks_exact_mut(4) {
@@ -323,13 +366,31 @@ impl Rgb {
         Rgb {
             width: w,
             height: h,
-            pixels: c.iter().copied().cycle().take((w * h * 3) as usize).collect(),
+            pixels: if c[0] == c[1] && c[1] == c[2] {
+                vec![c[0]; (w * h * 3) as usize]
+            } else {
+                c.repeat((w * h) as usize)
+            },
         }
     }
 
     fn paste(&mut self, p: &Picture, x: i64, y: i64, opacity: f64) {
         let (cw, chh) = (i64::from(self.width), i64::from(self.height));
         let ch = p.channels as usize;
+        if ch == 3 && opacity >= 1.0 {
+            // opaque: copy the visible part of each row
+            let (px0, px1) = ((-x).max(0), i64::from(p.width).min(cw - x));
+            if px1 <= px0 {
+                return;
+            }
+            for py in (-y).max(0)..i64::from(p.height).min(chh - y) {
+                let s = ((py * i64::from(p.width) + px0) * 3) as usize;
+                let d = (((y + py) * cw + x + px0) * 3) as usize;
+                let n = ((px1 - px0) * 3) as usize;
+                self.pixels[d..d + n].copy_from_slice(&p.pixels[s..s + n]);
+            }
+            return;
+        }
         let const_mask = (255.0 * opacity) as u32; // PIL: int(255 * a)
         for py in 0..i64::from(p.height) {
             let cy = y + py;
@@ -401,6 +462,9 @@ pub struct Renderer {
     used: usize,
     budget: usize,
     previous: Option<(u64, Rgb)>,
+    /// The last frame drawn: a still scene asks for the same draw list many times.
+    last: Option<(Frame, Rgb)>,
+    threads: usize,
 }
 
 impl Default for Renderer {
@@ -423,7 +487,15 @@ impl Renderer {
             used: 0,
             budget: bytes,
             previous: None,
+            last: None,
+            threads: std::thread::available_parallelism().map_or(1, |n| n.get()),
         }
+    }
+
+    /// Threads used to resize pictures within one frame (default: all cores). Set 1 when rendering several frames
+    /// at once on separate threads.
+    pub fn set_threads(&mut self, n: usize) {
+        self.threads = n.max(1);
     }
 
     fn remember(&mut self, bytes: usize) {
@@ -454,7 +526,13 @@ impl Renderer {
         let [w, h] = dec.timeline().visual.canvas;
         // A cross-fade starts from the previous scene's last frame, which may itself be mid-fade. Follow that chain
         // back to a frame drawn on the background (in a loop: a file can chain thousands of fades), then draw forward.
-        let mut chain = vec![dec.frame_at(t)];
+        let frame = dec.frame_at(t);
+        if let Some((f, img)) = &self.last {
+            if *f == frame {
+                return Ok(img.clone());
+            }
+        }
+        let mut chain = vec![frame.clone()];
         let mut canvas = loop {
             match chain[chain.len() - 1].base {
                 Base::Background(c) => break Rgb::new(w, h, c),
@@ -472,6 +550,7 @@ impl Renderer {
                 }
             }
         }
+        self.last = Some((frame, canvas.clone()));
         Ok(canvas)
     }
 
@@ -519,7 +598,7 @@ impl Renderer {
                                 let (sx, sy) = (src[2] * pw / dw, src[3] * ph / dh); // source pixels per output pixel
                                 let (bx0, by0) = (src[0] * pw, src[1] * ph);
                                 let bx = [bx0 + c0 * sx, by0 + r0 * sy, bx0 + c1 * sx, by0 + r1 * sy];
-                                Arc::new(resize(&pic, bx, (c1 - c0) as usize, (r1 - r0) as usize))
+                                Arc::new(resize(&pic, bx, (c1 - c0) as usize, (r1 - r0) as usize, self.threads))
                             };
                             if !moving {
                                 self.remember(sized.pixels.len());

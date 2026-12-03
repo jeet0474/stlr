@@ -1,0 +1,23 @@
+# A wheel per platform with the C library inside: copy stlr.dll / libstlr.so / libstlr.dylib into stlr/ first
+# (.github/workflows/release.yml does this), then `python -m pip wheel . --no-deps -w dist`.
+[build-system]
+requires = ["setuptools>=68", "wheel>=0.42"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stlr"
+version = "0.1.0"
+description = "Read and write STLR videos: each picture stored once, plus a timeline"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.8"
+classifiers = ["License :: OSI Approved :: MIT License", "Topic :: Multimedia :: Video"]
+
+[project.urls]
+Homepage = "https://github.com/jeet0474/stlr"
+
+[tool.setuptools]
+packages = ["stlr"]
+
+[tool.setuptools.package-data]
+stlr = ["*.dll", "*.so", "*.dylib"]

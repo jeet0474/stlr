@@ -8,8 +8,8 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-stlr-format = { path = "../stlr-format" }
-stlr-decode = { path = "../stlr-decode" }
+stlr-format = { path = "../stlr-format", version = "0.1.0" }
+stlr-decode = { path = "../stlr-decode", version = "0.1.0" }
 serde.workspace = true
 serde_json.workspace = true
 mozjpeg.workspace = true

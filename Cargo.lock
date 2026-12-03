@@ -325,6 +325,7 @@ name = "stlr-capi"
 version = "0.1.0"
 dependencies = [
  "stlr-decode",
+ "stlr-encode",
 ]
 
 [[package]]

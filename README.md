@@ -27,16 +27,18 @@ than MP4 for photos.
 ## Status
 
 In development. The Rust decoder (draw lists, finished frames, C interface, Python binding, WebAssembly for
-browsers) and encoder (`stlr build` from a [project JSON](docs/PROJECT.md)) are done, plus `stlr to-mp4`. See [Usage](docs/USAGE.md) to build and try it.
+browsers) and encoder (`stlr build` from a [project JSON](docs/PROJECT.md), or from code in Rust, C and Python) are done, plus `stlr to-mp4` and a [web player](player/README.md) that plays STLR and ordinary video files. See [Usage](docs/USAGE.md) to build and try it.
 Build and test with `cargo test` (Rust 1.75 or newer).
 
 | Document | What it covers |
 |---|---|
 | [Usage](docs/USAGE.md) | Build, command line, Rust, C and Python examples |
+| [Web player](player/README.md) | A ready-to-use player page for `.stlr` and other video files |
 | [Project JSON](docs/PROJECT.md) | Describe a video by picture paths and build it with `stlr build` |
 | [How it works](docs/HOW-IT-WORKS.md) | The idea, what a file contains, how a player draws a frame |
 | [Benchmarks](docs/BENCHMARKS.md) | All measurements with charts, method, where STLR wins and where it does not |
 | [Use cases](docs/USE-CASES.md) | Which videos fit, which do not |
+| [Versioning](docs/VERSIONING.md), [Changelog](CHANGELOG.md) | How versions are numbered, what changed in each release |
 | [Architecture](docs/ARCHITECTURE.md) | Rust core, decoder levels, encoder, C API, integrations |
 | [Roadmap](docs/ROADMAP.md) | Phases and status |
 | [Format specification](SPEC.md) | The file format, version 2 (draft) |

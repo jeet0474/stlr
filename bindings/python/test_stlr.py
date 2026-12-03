@@ -107,7 +107,39 @@ def main():
     with stlr.Decoder(data=data, limits={"cache_bytes": 1}) as d:
         assert len(d.render(0.5)) == 640 * 360 * 4, "a tiny cache still renders"
 
-    print("OK  python binding: info, timeline, pictures, tracks byte-for-byte, draw lists, fades, next_change, runs, render, limits, errors")
+    # encoder: the same picture twice (stored once), generated pixels with a zoom, a rect, a track, a chapter
+    with stlr.Builder(640, 360, fps=30, bg="#102030") as b:
+        b.scene(0, 2)
+        b.picture(quad, 0, 0, 640, 360)
+        b.rect(10, 10, 100, 50, "#ff0000", stroke=4, t=(0.5, 1.5))
+        b.scene(2, 4)
+        b.picture(quad, 0, 0, 640, 360, fi=0.5, crop1=(0.25, 0.25, 0.5, 0.5), ease="inout")
+        b.picture((32, 16, 3, bytes(range(256)) * 6), 20, 20, 64, 32)
+        tid = b.track(VTT, mime="text/vtt", lang="en", default=True)
+        b.chapter(2, "Zoom")
+        built = b.to_bytes()
+        try:
+            b.scene(4, 5)
+        except stlr.StlrError:
+            pass
+        else:
+            raise AssertionError("builder usable after to_bytes")
+    with stlr.Decoder(data=built) as d:
+        assert d.info["canvas"] == (640, 360) and d.info["duration"] == 4.0, d.info
+        layers = d.timeline["visual"]["scenes"][1]["layers"]
+        assert layers[0]["a"] == d.timeline["visual"]["scenes"][0]["layers"][0]["a"], "same picture stored once"
+        assert layers[0]["crop1"] == [0.25, 0.25, 0.5, 0.5] and layers[0]["ease"] == "inout"
+        assert d.timeline["visual"]["bg"] == "#102030" and d.timeline["chapters"] == [{"t": 2.0, "title": "Zoom"}]
+        assert d.track_data(tid) == VTT and len(d.render(3.0)) == 640 * 360 * 4
+    try:
+        stlr.build_project("no/such/project.json", "out.stlr")
+    except stlr.StlrError as e:
+        assert "project.json" in str(e), e
+    else:
+        raise AssertionError("missing project built")
+
+    print("OK  python binding: info, timeline, pictures, tracks byte-for-byte, draw lists, fades, next_change, runs, render, "
+          "limits, errors, encoder")
 
 
 if __name__ == "__main__":

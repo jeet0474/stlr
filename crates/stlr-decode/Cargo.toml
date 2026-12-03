@@ -1,6 +1,6 @@
 [package]
 name = "stlr-decode"
-description = "STLR decoder: pictures and tracks (L1) and per-frame draw lists (L2)"
+description = "STLR decoder: pictures and tracks (L1), per-frame draw lists (L2) and finished frames (L3)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,7 +13,7 @@ default = ["render"]
 render = ["dep:jpeg-decoder", "dep:png", "dep:image-webp"]
 
 [dependencies]
-stlr-format = { path = "../stlr-format" }
+stlr-format = { path = "../stlr-format", version = "0.1.0" }
 serde_json.workspace = true
 jpeg-decoder = { workspace = true, optional = true }
 png = { workspace = true, optional = true }

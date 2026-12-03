@@ -1,4 +1,4 @@
-/* STLR decoder, C interface. See docs/ARCHITECTURE.md.
+/* STLR decoder and encoder, C interface. See docs/ARCHITECTURE.md.
  *
  * Every function is safe to call with a NULL decoder (it fails). Pointers returned by the library stay valid until
  * stlr_close() unless stated otherwise. Strings are UTF-8 and NUL-terminated. Times are seconds.
@@ -13,7 +13,7 @@
 extern "C" {
 #endif
 
-#define STLR_API_VERSION 2   /* 2: stlr_limits, stlr_open_memory_ex, stlr_open_callback_ex */
+#define STLR_API_VERSION 3   /* 2: stlr_limits, stlr_open_*_ex; 3: the encoder (stlr_builder_*) */
 
 typedef struct stlr_decoder stlr_decoder;
 
@@ -125,6 +125,56 @@ int stlr_runs(const stlr_decoder *d, stlr_run *runs, size_t cap, size_t *count);
 /* L3: draw the finished frame at time t as RGBA (alpha 255), canvas_h rows of stride bytes (stride >= canvas_w * 4).
  * Decoded pictures are cached inside the decoder. */
 int stlr_render(stlr_decoder *d, double t, uint8_t *rgba, size_t stride);
+
+/* ---------------------------------------------------------------- encoder (API version 3)
+ * Build a file: stlr_builder_new, then per scene stlr_builder_scene followed by its layers (bottom first), plus
+ * tracks and chapters at any point, then stlr_builder_finish. The same picture given many times is stored once. */
+typedef struct stlr_builder stlr_builder;
+
+#define STLR_EASE_INOUT 1u   /* smooth start and stop for crop1 / to */
+#define STLR_LOSSLESS   2u   /* keep this picture exact (small text) */
+
+/* A picture layer. Zero means "not used", so a still layer only needs x, y, w, h. */
+typedef struct {
+    double x, y, w, h;   /* where it is drawn, canvas pixels */
+    double fi;           /* fade-in seconds */
+    double t0, t1;       /* visible window, seconds from the scene start; t1 <= t0 = the whole scene */
+    double crop[4];      /* part of the picture shown: sx, sy, sw, sh as fractions; all 0 = the whole picture */
+    double crop1[4];     /* part shown at the scene end (pan and zoom); all 0 = no pan or zoom */
+    double to[4];        /* x, y, w, h at the scene end (move and scale); all 0 = no movement */
+    uint32_t flags;      /* STLR_EASE_INOUT | STLR_LOSSLESS */
+    uint32_t reserved;   /* 0 */
+} stlr_layer;            /* 160 bytes */
+
+/* NULL if the size, fps or tier (0, 1, 2) is invalid. */
+stlr_builder *stlr_builder_new(uint32_t width, uint32_t height, double fps, uint32_t tier);
+void stlr_builder_free(stlr_builder *b);
+/* Message for the last failure on this builder ("" if none). */
+const char *stlr_builder_error(const stlr_builder *b);
+int stlr_builder_background(stlr_builder *b, uint32_t rgb);   /* 0xRRGGBB, default black */
+/* Start a scene from t0 to t1 seconds; the layers added next belong to it. */
+int stlr_builder_scene(stlr_builder *b, double t0, double t1);
+/* A picture layer from a JPEG, PNG or WebP file's bytes (copied). */
+int stlr_builder_picture(stlr_builder *b, const stlr_layer *layer, const uint8_t *data, size_t len);
+/* A picture layer from pixels: height rows of width * channels bytes, channels 3 (RGB) or 4 (RGBA). */
+int stlr_builder_pixels(stlr_builder *b, const stlr_layer *layer, const uint8_t *pixels, uint32_t width,
+                        uint32_t height, uint32_t channels);
+/* A rectangle: 0xRRGGBB, stroke 0 = filled, t1 <= t0 = the whole scene. */
+int stlr_builder_rect(stlr_builder *b, double x, double y, double w, double h, uint32_t rgb, double stroke,
+                      double t0, double t1);
+/* A track stored unchanged (audio, subtitles or attachment, from mime). lang and title may be NULL. *id may be
+ * NULL; otherwise it receives the track's entry id. */
+int stlr_builder_track(stlr_builder *b, const char *mime, const char *lang, const char *title, double start,
+                       int is_default, const uint8_t *data, size_t len, uint32_t *id);
+int stlr_builder_chapter(stlr_builder *b, double t, const char *title);
+/* Encode the pictures (on all cores) and return the file in *data / *len; free it with stlr_bytes_free. The
+ * builder is spent afterwards (free it with stlr_builder_free). */
+int stlr_builder_finish(stlr_builder *b, uint8_t **data, size_t *len);
+void stlr_bytes_free(uint8_t *data, size_t len);
+
+/* Build out_path from a project file (docs/PROJECT.md), like `stlr build`. On failure a message is written to
+ * err (err_len bytes, NUL-terminated) unless err is NULL. */
+int stlr_build_project(const char *project_path, const char *out_path, char *err, size_t err_len);
 
 #ifdef __cplusplus
 }

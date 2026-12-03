@@ -17,9 +17,10 @@ pub mod project;
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 pub use stlr_decode::Picture;
 pub use stlr_format;
@@ -126,6 +127,33 @@ enum Pending {
 }
 
 type Group = ((u32, u32), Option<(u32, u32)>, bool);
+/// What dedup needs to know about a picture (the decoded pixels are not kept).
+struct Analysis {
+    hash: u64,
+    size: (u32, u32),
+    kind: Option<Kind>,
+    orientation: u16,
+    dhash: u64,
+    proxy: Picture,
+}
+
+fn analyse(input: &Input) -> Result<Analysis> {
+    let (pic, kind, orientation) = image::load(input)?;
+    let (dhash, proxy) = image::signature(&pic);
+    Ok(Analysis {
+        hash: image::pixel_hash(&pic),
+        size: (pic.width, pic.height),
+        kind,
+        orientation,
+        dhash,
+        proxy,
+    })
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 type DedupKey = (u64, (u32, u32), Option<(u32, u32)>, bool);
 type Encoded = Mutex<Option<Result<(Kind, Vec<u8>)>>>;
 
@@ -142,9 +170,12 @@ pub struct Builder {
     pub near_dup: bool,
     /// Threads used to encode pictures in `write`; 0 = all cores.
     pub threads: usize,
+    /// Print what each step costs to stderr (on when the `STLR_VERBOSE` environment variable is set).
+    pub verbose: bool,
     entries: Vec<(u32, Pending)>,
     seen: HashMap<DedupKey, u32>,
-    near: Vec<(Group, u64, Picture, u32)>,
+    near: Vec<(Group, u32, Arc<Analysis>)>,
+    analysed: HashMap<u64, Arc<Analysis>>,
     scenes: Vec<Scene>,
     tracks: Vec<Track>,
     chapters: Vec<Chapter>,
@@ -175,9 +206,11 @@ impl Builder {
             meta: Default::default(),
             near_dup: true,
             threads: 0,
+            verbose: std::env::var_os("STLR_VERBOSE").is_some(),
             entries: Vec::new(),
             seen: HashMap::new(),
             near: Vec::new(),
+            analysed: HashMap::new(),
             scenes: Vec::new(),
             tracks: Vec::new(),
             chapters: Vec::new(),
@@ -186,36 +219,107 @@ impl Builder {
         }
     }
 
+    fn log(&self, msg: std::fmt::Arguments) {
+        if self.verbose {
+            eprintln!("stlr: {msg}");
+        }
+    }
+
     fn new_id(&mut self) -> u32 {
         self.next_id += 1;
         self.next_id - 1
+    }
+
+    /// Decode and fingerprint picture files on all cores ahead of `picture`/`layer` calls for them, which then
+    /// skip that work. Only the fingerprints are kept (one decoded picture per thread at a time). Files that fail
+    /// are left for `picture` to report.
+    pub fn prepare_files(&mut self, paths: &[PathBuf]) {
+        let t0 = Instant::now();
+        let threads = self.threads().min(paths.len());
+        let next = AtomicUsize::new(0);
+        let found = Mutex::new(Vec::new());
+        std::thread::scope(|s| {
+            for _ in 0..threads {
+                s.spawn(|| loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(path) = paths.get(i) else { break };
+                    let Ok(bytes) = std::fs::read(path) else { continue };
+                    let key = hash64(&[&bytes]);
+                    if let Ok(a) = analyse(&Input::Bytes(bytes)) {
+                        lock(&found).push((key, Arc::new(a)));
+                    }
+                });
+            }
+        });
+        let found = found.into_inner().unwrap_or_else(|e| e.into_inner());
+        self.log(format_args!(
+            "{} files analysed on {threads} threads in {:?}",
+            found.len(),
+            t0.elapsed()
+        ));
+        self.analysed.extend(found);
+    }
+
+    fn threads(&self) -> usize {
+        match self.threads {
+            0 => std::thread::available_parallelism().map_or(4, |n| n.get()),
+            n => n,
+        }
     }
 
     /// Register a picture shown at up to `w x h` logical pixels. Returns its entry id; the same picture always
     /// returns the same id.
     pub fn picture(&mut self, input: Input, w: f64, h: f64, lossless: bool) -> Result<u32> {
         self.stats.references += 1;
-        let (pic, kind, orientation) = image::load(&input)?;
+        let t0 = Instant::now();
+        // Fingerprints are cached by the file bytes, so a picture used many times is decoded once.
+        let bytes_key = match &input {
+            Input::Bytes(b) => Some(hash64(&[b])),
+            Input::Pixels(_) => None,
+        };
+        let cached = bytes_key.and_then(|k| self.analysed.get(&k).cloned());
+        let how = if cached.is_some() { "known" } else { "analysed" };
+        let a = match cached {
+            Some(a) => a,
+            None => {
+                let a = Arc::new(analyse(&input)?);
+                if let Some(k) = bytes_key {
+                    self.analysed.insert(k, a.clone());
+                }
+                a
+            }
+        };
+        let (size, kind, orientation) = (a.size, a.kind, a.orientation);
         let s = tier_scale(self.tier);
         let (tw, th) = (((w * s).round() as u32).max(1), ((h * s).round() as u32).max(1));
-        let size = (pic.width, pic.height);
-        let target = (pic.width > tw || pic.height > th).then_some((tw, th));
-        let key = (image::pixel_hash(&pic), size, target, lossless);
-        if let Some(&id) = self.seen.get(&key) {
-            return Ok(id);
-        }
-        let group = (size, target, lossless);
-        let mut sig = None;
-        if self.near_dup {
-            let (dhash, proxy) = image::signature(&pic);
-            if let Some(&(_, _, _, id)) = self.near.iter().find(|(g, h, p, _)| {
-                *g == group && (h ^ dhash).count_ones() <= image::NEAR_HAMMING && image::near_same(p, &proxy)
-            }) {
+        let target = (size.0 > tw || size.1 > th).then_some((tw, th));
+        let key = (a.hash, size, target, lossless);
+        let what = if let Some(&id) = self.seen.get(&key) {
+            Some((id, "same as"))
+        } else if self.near_dup {
+            let group = (size, target, lossless);
+            let hit = self.near.iter().find(|(g, _, n)| {
+                *g == group
+                    && (n.dhash ^ a.dhash).count_ones() <= image::NEAR_HAMMING
+                    && image::near_same(&n.proxy, &a.proxy)
+            });
+            hit.map(|(_, id, _)| (*id, "near-duplicate of"))
+        } else {
+            None
+        };
+        if let Some((id, rel)) = what {
+            if rel != "same as" {
                 self.seen.insert(key, id);
                 self.stats.near_duplicates += 1;
-                return Ok(id);
             }
-            sig = Some((dhash, proxy));
+            self.log(format_args!(
+                "ref {:>4}: {}x{} {how}, {rel} #{id} in {:?}",
+                self.stats.references,
+                size.0,
+                size.1,
+                t0.elapsed()
+            ));
+            return Ok(id);
         }
         let pending = match (input, kind) {
             (Input::Bytes(b), Some(k)) if target.is_none() && orientation == 1 && (k != Kind::PNG || lossless) => {
@@ -230,10 +334,17 @@ impl Builder {
         let id = self.new_id();
         self.entries.push((id, pending));
         self.seen.insert(key, id);
-        if let Some((h, p)) = sig {
-            self.near.push((group, h, p, id));
+        if self.near_dup {
+            self.near.push(((size, target, lossless), id, a));
         }
         self.stats.stored += 1;
+        self.log(format_args!(
+            "ref {:>4}: {}x{} {how}, new #{id} in {:?}",
+            self.stats.references,
+            size.0,
+            size.1,
+            t0.elapsed()
+        ));
         Ok(id)
     }
 
@@ -317,6 +428,7 @@ impl Builder {
     /// Encode the pictures (on all cores) and return the finished file. Entries are stored in first-use order.
     pub fn to_bytes(self) -> Result<Vec<u8>> {
         let tl = self.timeline();
+        let threads = self.threads();
         let kinds: HashMap<u32, Kind> = self
             .entries
             .iter()
@@ -344,17 +456,16 @@ impl Builder {
             fa.total_cmp(&fb).then(a.0.cmp(&b.0))
         });
 
-        let threads = match self.threads {
-            0 => std::thread::available_parallelism().map_or(4, |n| n.get()),
-            n => n,
-        };
+        let started = Instant::now();
+        let verbose = self.verbose;
         let next = AtomicUsize::new(0);
         let done: Vec<Encoded> = entries.iter().map(|_| Mutex::new(None)).collect();
         std::thread::scope(|s| {
             for _ in 0..threads.min(entries.len()) {
                 s.spawn(|| loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some((_, p)) = entries.get(i) else { break };
+                    let Some((id, p)) = entries.get(i) else { break };
+                    let t0 = Instant::now();
                     let r = match p {
                         Pending::Keep(k, b) => Ok((*k, b.clone())),
                         Pending::Encode {
@@ -363,11 +474,35 @@ impl Builder {
                             lossless,
                         } => image::encode(input, *target, *lossless),
                     };
+                    if verbose {
+                        let what = if matches!(p, Pending::Keep(..)) {
+                            "kept"
+                        } else {
+                            "encoded"
+                        };
+                        match &r {
+                            Ok((k, b)) => eprintln!(
+                                "stlr: #{id} {what} as {} {} KB in {:?}",
+                                k.as_str().trim(),
+                                b.len() / 1024,
+                                t0.elapsed()
+                            ),
+                            Err(e) => eprintln!("stlr: #{id} failed: {e}"),
+                        }
+                    }
                     *done[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
                 });
             }
         });
 
+        if verbose {
+            eprintln!(
+                "stlr: {} entries on {} threads in {:?}",
+                entries.len(),
+                threads.min(entries.len()),
+                started.elapsed()
+            );
+        }
         let mut w = Writer::new(self.tier);
         w.timeline(&tl)?;
         for ((id, _), r) in entries.iter().zip(done) {

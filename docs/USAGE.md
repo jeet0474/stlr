@@ -1,5 +1,18 @@
 # Usage
 
+## Install
+
+Each [GitHub release](https://github.com/jeet0474/stlr/releases) has the C library (shared and static, with
+`stlr.h` and a pkg-config file) and the `stlr` command for Linux, Windows and macOS, the web player, and:
+
+```sh
+pip install stlr            # Python: decoder and encoder, the library inside the wheel
+npm install stlr            # JavaScript: the WebAssembly decoder
+cargo install stlr-cli      # the stlr command; Rust crates stlr-format, stlr-decode, stlr-encode
+```
+
+Versions follow [VERSIONING.md](VERSIONING.md); changes are in [CHANGELOG.md](../CHANGELOG.md).
+
 ## Build
 
 Needs Rust 1.75 or newer.
@@ -16,6 +29,7 @@ cargo test                     # all tests
 
 ```sh
 stlr build  project.json video.stlr       # make a file (format: PROJECT.md)
+stlr build  project.json video.stlr -v    # the same, logging what each picture costs
 stlr info   video.stlr                    # what the file contains
 stlr frame  video.stlr 12.5 frame.png     # one finished frame as PNG
 stlr to-mp4 video.stlr video.mp4          # H.264 MP4, CRF 23, 30 fps grid
@@ -61,6 +75,9 @@ let next = d.next_change(12.5);                     // redraw only then
 let rgb = Renderer::new().render(&mut d, 12.5)?;    // width * height * 3 bytes
 ```
 
+A `Renderer` resizes each frame on all cores; when you render several frames at once on your own threads, call
+`set_threads(1)` on each renderer. A still frame asked for again is returned from the renderer's cache.
+
 Build without L3 (no image decoders) with `default-features = false` on `stlr-decode`.
 
 ## C
@@ -87,6 +104,30 @@ uint8_t *rgba = malloc(info.canvas_w * info.canvas_h * 4);
 stlr_render(d, 12.5, rgba, info.canvas_w * 4);             /* L3 */
 
 stlr_close(d);
+```
+
+Making a file (API version 3):
+
+```c
+stlr_builder *b = stlr_builder_new(1920, 1080, 30, 1);    /* width, height, fps, tier */
+stlr_layer still = {0};                                   /* zero fields = not used */
+still.w = 1920; still.h = 1080;
+stlr_builder_scene(b, 0, 5);
+stlr_builder_picture(b, &still, png_bytes, png_len);      /* JPEG, PNG or WebP bytes; or stlr_builder_pixels */
+stlr_layer zoom = still;
+zoom.fi = 0.5;                                            /* fade in */
+zoom.crop1[0] = 0.2; zoom.crop1[1] = 0.2; zoom.crop1[2] = 0.6; zoom.crop1[3] = 0.6;   /* zoom in by the end */
+zoom.flags = STLR_EASE_INOUT;
+stlr_builder_scene(b, 5, 9);
+stlr_builder_picture(b, &zoom, jpg_bytes, jpg_len);
+stlr_builder_track(b, "audio/mp4", "en", NULL, 0, 1, m4a_bytes, m4a_len, NULL);
+uint8_t *file; size_t len;
+if (stlr_builder_finish(b, &file, &len)) puts(stlr_builder_error(b));
+/* ... write file ... */
+stlr_bytes_free(file, len);
+stlr_builder_free(b);
+
+stlr_build_project("project.json", "out.stlr", err, sizeof err);   /* or from a project file */
 ```
 
 Link with `-lstlr`. A complete example is [`crates/stlr-capi/tests/c/smoke.c`](../crates/stlr-capi/tests/c/smoke.c).
@@ -130,6 +171,18 @@ with stlr.Decoder("video.stlr", limits={"cache_bytes": 128 << 20}) as d:   # lim
     kind, data = d.picture(1)
     frame = d.frame_at(12.5)          # {"scene", "base", "draws"}
     rgba = d.render(12.5)             # bytes, width * height * 4
+
+b = stlr.Builder(1920, 1080, fps=30)
+b.scene(0, 5)
+b.picture("slide1.png", 0, 0, 1920, 1080)          # a path, file bytes, or (w, h, channels, pixels)
+b.scene(5, 9)
+b.picture("photo.jpg", 0, 0, 1920, 1080, fi=0.5, crop1=(0.2, 0.2, 0.6, 0.6), ease="inout")
+b.rect(100, 80, 400, 120, "#e8453c", stroke=6, t=(1, 4))
+b.track("voice.m4a", lang="en", default=True)
+b.chapter(5, "Photos")
+b.write("out.stlr")
+
+stlr.build_project("project.json", "out.stlr")
 ```
 
 The binding loads the C library from `STLR_LIB`, next to the package, or from `target/release` / `target/debug`.

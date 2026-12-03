@@ -1,6 +1,7 @@
 [package]
 name = "stlr-capi"
-description = "C interface to the STLR decoder (include/stlr.h)"
+description = "C interface to the STLR decoder and encoder (include/stlr.h)"
+publish = false   # shipped as prebuilt libraries on GitHub releases
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,4 +13,5 @@ name = "stlr"
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
-stlr-decode = { path = "../stlr-decode" }
+stlr-decode = { path = "../stlr-decode", version = "0.1.0" }
+stlr-encode = { path = "../stlr-encode", version = "0.1.0" }

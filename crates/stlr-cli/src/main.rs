@@ -1,6 +1,6 @@
 //! `stlr` command-line tool.
 //!
-//!   stlr build  PROJECT.json OUT.stlr
+//!   stlr build  PROJECT.json OUT.stlr [-v]
 //!   stlr info   FILE.stlr
 //!   stlr frame  FILE.stlr SECONDS OUT.png
 //!   stlr to-mp4 FILE.stlr OUT.mp4 [--crf 23] [--vfr] [--threads N] [--ffmpeg PATH]
@@ -22,7 +22,7 @@ type Res<T> = Result<T, Box<dyn std::error::Error>>;
 type FileDecoder = Decoder<File>;
 
 const USAGE: &str = "usage:
-  stlr build  PROJECT.json OUT.stlr      (format: docs/PROJECT.md)
+  stlr build  PROJECT.json OUT.stlr [-v]  (format: docs/PROJECT.md; -v logs what each step costs)
   stlr info   FILE.stlr
   stlr frame  FILE.stlr SECONDS OUT.png
   stlr to-mp4 FILE.stlr OUT.mp4 [--crf 23] [--vfr] [--threads N] [--ffmpeg PATH]";
@@ -30,7 +30,12 @@ const USAGE: &str = "usage:
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
-        Some("build") if args.len() == 3 => build(&args[1], &args[2]),
+        Some("build") if args.len() == 3 || (args.len() == 4 && args[3] == "-v") => {
+            if args.len() == 4 {
+                std::env::set_var("STLR_VERBOSE", "1");
+            }
+            build(&args[1], &args[2])
+        }
         Some("info") if args.len() == 2 => info(&args[1]),
         Some("frame") if args.len() == 4 => frame(&args[1], &args[2], &args[3]),
         Some("to-mp4") if args.len() >= 3 => to_mp4(&args[1], &args[2], &args[3..]),
@@ -318,6 +323,9 @@ fn to_mp4(path: &str, out: &str, opts: &[String]) -> Res<()> {
                 Err(e) => return res_tx.send((usize::MAX, Err(e.to_string()))).unwrap_or(()),
             };
             let mut r = Renderer::with_budget(budget);
+            if threads > 1 {
+                r.set_threads(1); // frames are already spread over the cores
+            }
             loop {
                 let job = job_rx.lock().map(|rx| rx.recv());
                 let Ok(Ok((i, t))) = job else { break };

@@ -12,6 +12,6 @@ name = "stlr"
 path = "src/main.rs"
 
 [dependencies]
-stlr-decode = { path = "../stlr-decode" }
-stlr-encode = { path = "../stlr-encode" }
+stlr-decode = { path = "../stlr-decode", version = "0.1.0" }
+stlr-encode = { path = "../stlr-encode", version = "0.1.0" }
 png.workspace = true

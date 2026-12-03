@@ -10,3 +10,10 @@ __pycache__/
 /fuzz/corpus/
 /fuzz/artifacts/
 /fuzz/Cargo.lock
+/player/stlr-core.js
+/bindings/python/stlr/*.dll
+/bindings/python/stlr/*.so
+/bindings/python/stlr/*.dylib
+/bindings/python/build/
+/bindings/python/dist/
+/bindings/python/*.egg-info/

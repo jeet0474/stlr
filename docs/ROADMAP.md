@@ -21,12 +21,13 @@ Collected after phase 6, in rough priority order. Items move into a phase when t
 |---|---|
 | Web player memory and streaming | **Done** (see notes below). |
 | Memory limits | **Done**: `Decoder::open_with`, `stlr_limits` with `stlr_open_*_ex` (API version 2), Python `limits=`. |
-| Encoder for every host | The encoder through `stlr-capi` (C, C++, Swift, C#, Go) and in the Python package; today only Rust and `stlr build` encode. |
+| Encoder for every host | **Done**: `stlr_builder_*` and `stlr_build_project` in the C library (API version 3), `stlr.Builder` and `stlr.build_project` in Python. |
 | pkg-config file | `stlr.pc` for the C library, so build systems (and ffmpeg) find it. |
-| CI on real runners | First run failed: the conformance `.stlr` files were ignored by `*.stlr` in `.gitignore`, and the C library was not built before the Python and C steps. Both fixed; needs a green run. The `timeline` and `picture` fuzzers already ran clean for 5 minutes each. |
+| CI on real runners | **Done**: run #2 green. The nightly run moved from 03:00 to 02:37 UTC: GitHub dropped the first scheduled run, which it does under load at the top of the hour. |
+| Web player in the repo | **Done**: `player/` (plays STLR and ordinary video files), its Node test in CI, the Edge tests run locally. |
 | Freeze SPEC version 2 | The reference passes the conformance suite; the spec can leave draft status. |
-| Packaging | crates.io metadata, a Python wheel that ships the library, an npm package for the WebAssembly decoder, prebuilt C libraries on GitHub releases. |
-| L3 speed | About 45 ms per 1080p frame on one core: enough for export, slow for live playback in hosts that use finished frames (ffmpeg, VLC, GStreamer). Reuse unchanged frames; a faster resampling path. |
+| Packaging | **Ready, not yet published**: crates.io metadata, the Python wheel (library inside), the npm package `stlr`, and `.github/workflows/release.yml` (C library + CLI + pkg-config file for three systems, wheels, player). Publishing needs the first tag and registry tokens. Versions: [VERSIONING.md](VERSIONING.md). |
+| L3 speed | **Done**: 1080p moving frames 12–20 ms (were 50–234 ms), repeated still frames 2 ms; see notes below. |
 | Android (phase 6) | `stlr-jni`, Kotlin API, test on an Android 6 emulator; needs the Android SDK, NDK and emulator. |
 | ffmpeg (phase 7) | A libstlr demuxer, so `ffplay file.stlr` plays; needs an ffmpeg build environment. |
 | Other integrations | Media3/ExoPlayer extension, GStreamer plugin, VLC module, a `<stlr-video>` web element, a Swift package. |
@@ -148,3 +149,23 @@ Collected after phase 6, in rough priority order. Items move into a phase when t
   opening the local file read 64 KB and the JavaScript heap stayed at 3 MB.
 - Decoder memory limits: `Decoder::open_with(src, Limits)`, `stlr_limits` with `stlr_open_memory_ex` /
   `stlr_open_callback_ex` (C API version 2), `stlr.Decoder(..., limits={...})` in Python.
+
+## Speed and playback (after phase 6)
+
+Measured on a 16-core desktop with the five experiment videos (`stlr build -v`, the `bench` test in
+`crates/stlr-decode/tests/render.rs`, and `player/tests/profile_playback.py` in Edge). Every output stayed the same:
+the files byte for byte, the rendered frames by a hash of all their pixels.
+
+- **Encoder** (podcast 6.1 → 0.5 s, photos 2.8 → 1.1 s, lecture 1.1 → 0.7 s): lossless WebP was tried in full for
+  every PNG and lost to JPEG by 9–11× on grainy pictures after 3–6 s each; a trial on 8 strips of 16 rows now skips
+  it when it is more than twice over the limit. Pictures were decoded and hashed one at a time, and again for every
+  reuse; now in parallel ahead of time, once per file.
+- **L3 renderer** (pan/zoom 50 → 12 ms, photos 234 → 20 ms, still frame 29 → 7 ms, repeated 26 → 2 ms): the whole
+  source picture was copied every frame; the resize loops now work a row at a time and split rows over the cores;
+  opaque pictures are copied row by row; a frame equal to the last one is reused.
+- **Web player** (browser CPU while playing, of one core: explainer 45 → 24 %, photos 54 → 27 %, lecture 15 → 11 %;
+  the same videos as MP4: 27, 30, 20 %): it asked the decoder for the draw list twice per screen refresh and
+  redrew pans 60 times a second. Time now snaps to the video's frame grid, and still frames are not looked at again
+  until `nextChange`. Seeks take 11–96 ms (MP4 210–244 ms). No frame took more than one refresh (17 ms) in any test.
+- **Player bug found by the profiling runs**: the cross-fade canvas kept the size of the first file that faded, so a
+  landscape file opened after a portrait one drew its fades wrong.

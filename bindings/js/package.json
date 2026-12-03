@@ -1,0 +1,14 @@
+{
+  "name": "stlr",
+  "version": "0.1.0",
+  "description": "STLR video decoder for browsers and Node (WebAssembly, one file, no dependencies)",
+  "main": "dist/stlr.js",
+  "files": ["dist/stlr.js", "README.md"],
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/jeet0474/stlr.git", "directory": "bindings/js" },
+  "keywords": ["video", "stlr", "decoder", "webassembly"],
+  "scripts": {
+    "build": "cargo build --profile wasm --target wasm32-unknown-unknown -p stlr-wasm && node build.js",
+    "test": "node conformance.js"
+  }
+}

@@ -1,4 +1,4 @@
-"""Python binding for the STLR decoder, through the C interface (crates/stlr-capi/include/stlr.h) with ctypes.
+"""Python binding for the STLR decoder and encoder, through the C interface (crates/stlr-capi/include/stlr.h) with ctypes.
 
     import stlr
     d = stlr.Decoder("video.stlr")          # or stlr.Decoder(data=bytes_object)
@@ -7,6 +7,15 @@
     d.render(3.2)                           # RGBA bytes of the finished frame
     d.picture(1)                            # (kind, bytes)
     d.tracks, d.track_data(id)              # tracks are returned unchanged (hand them to your media decoder)
+
+    b = stlr.Builder(1920, 1080, fps=30)    # make a file
+    b.scene(0, 5)
+    b.picture("slide1.png", 0, 0, 1920, 1080)
+    b.scene(5, 9)
+    b.picture("photo.jpg", 0, 0, 1920, 1080, fi=0.5, crop1=(0.2, 0.2, 0.6, 0.6), ease="inout")
+    b.track("voice.m4a", lang="en")
+    b.write("out.stlr")                     # or b.to_bytes()
+    stlr.build_project("project.json", "out.stlr")
 
 The shared library is found via the STLR_LIB environment variable, next to this package, or in the repository's
 target/release or target/debug folder.
@@ -17,7 +26,7 @@ import os
 import sys
 from pathlib import Path
 
-__all__ = ["Decoder", "StlrError", "load_library"]
+__all__ = ["Builder", "Decoder", "StlrError", "build_project", "load_library"]
 
 _NAMES = {"win32": "stlr.dll", "darwin": "libstlr.dylib"}.get(sys.platform, "libstlr.so")
 
@@ -59,6 +68,12 @@ class _Limits(C.Structure):
                 ("cache_bytes", C.c_uint64)]
 
 
+class _Layer(C.Structure):
+    _fields_ = [("x", C.c_double), ("y", C.c_double), ("w", C.c_double), ("h", C.c_double), ("fi", C.c_double),
+                ("t0", C.c_double), ("t1", C.c_double), ("crop", C.c_double * 4), ("crop1", C.c_double * 4),
+                ("to", C.c_double * 4), ("flags", C.c_uint32), ("reserved", C.c_uint32)]
+
+
 _lib = None
 
 
@@ -92,12 +107,26 @@ def load_library(path=None):
         "stlr_next_change": ([D, C.c_double, C.POINTER(C.c_double)], C.c_int),
         "stlr_runs": ([D, C.POINTER(_Run), C.c_size_t, C.POINTER(C.c_size_t)], C.c_int),
         "stlr_render": ([D, C.c_double, C.c_void_p, C.c_size_t], C.c_int),
+        "stlr_builder_new": ([C.c_uint32, C.c_uint32, C.c_double, C.c_uint32], D),
+        "stlr_builder_free": ([D], None),
+        "stlr_builder_error": ([D], C.c_char_p),
+        "stlr_builder_background": ([D, C.c_uint32], C.c_int),
+        "stlr_builder_scene": ([D, C.c_double, C.c_double], C.c_int),
+        "stlr_builder_picture": ([D, C.POINTER(_Layer), C.c_char_p, C.c_size_t], C.c_int),
+        "stlr_builder_pixels": ([D, C.POINTER(_Layer), C.c_char_p, C.c_uint32, C.c_uint32, C.c_uint32], C.c_int),
+        "stlr_builder_rect": ([D] + [C.c_double] * 4 + [C.c_uint32] + [C.c_double] * 3, C.c_int),
+        "stlr_builder_track": ([D, C.c_char_p, C.c_char_p, C.c_char_p, C.c_double, C.c_int, C.c_char_p, C.c_size_t,
+                                C.POINTER(C.c_uint32)], C.c_int),
+        "stlr_builder_chapter": ([D, C.c_double, C.c_char_p], C.c_int),
+        "stlr_builder_finish": ([D, C.POINTER(C.c_void_p), C.POINTER(C.c_size_t)], C.c_int),
+        "stlr_bytes_free": ([C.c_void_p, C.c_size_t], None),
+        "stlr_build_project": ([C.c_char_p, C.c_char_p, C.c_char_p, C.c_size_t], C.c_int),
     }
     for name, (args, res) in sig.items():
         f = getattr(lib, name)
         f.argtypes, f.restype = args, res
-    if lib.stlr_api_version() < 2:   # versions only add functions; 2 added stlr_open_memory_ex
-        raise OSError(f"stlr library too old (API {lib.stlr_api_version()}, need 2 or newer)")
+    if lib.stlr_api_version() < 3:   # versions only add functions; 3 added the encoder
+        raise OSError(f"stlr library too old (API {lib.stlr_api_version()}, need 3 or newer)")
     _lib = lib
     return lib
 
@@ -215,3 +244,106 @@ class Decoder:
         arr = (_Run * max(1, n.value))()
         self._check(self._lib.stlr_runs(self._d, arr, n.value, C.byref(n)))
         return [(r.first, r.count) for r in arr[:n.value]]
+
+
+# Media types by extension, as `stlr build` uses (crates/stlr-encode/src/project.rs).
+_MIME = {"m4a": "audio/mp4", "mp4": "audio/mp4", "m4b": "audio/mp4", "mp3": "audio/mpeg", "aac": "audio/aac",
+         "ogg": "audio/ogg", "oga": "audio/ogg", "opus": "audio/ogg; codecs=opus", "flac": "audio/flac",
+         "wav": "audio/wav", "vtt": "text/vtt", "srt": "application/x-subrip", "ass": "text/x-ssa",
+         "ssa": "text/x-ssa", "ttf": "font/ttf", "otf": "font/otf", "jpg": "image/jpeg", "jpeg": "image/jpeg",
+         "png": "image/png"}
+
+
+def _color(c):
+    return int(c.lstrip("#"), 16) if isinstance(c, str) else int(c)
+
+
+class Builder:
+    """Makes an .stlr file: scenes of picture and rectangle layers, plus tracks and chapters (docs/USAGE.md).
+    Layers go into the scene started last. The same picture used many times is stored once."""
+
+    def __init__(self, width, height, fps=30.0, tier=1, bg=None, lib=None):
+        self._lib = load_library(lib)
+        self._b = self._lib.stlr_builder_new(width, height, fps, tier)
+        if not self._b:
+            raise ValueError("invalid size, fps or tier")
+        if bg is not None:
+            self._check(self._lib.stlr_builder_background(self._b, _color(bg)))
+
+    def _check(self, code):
+        if code:
+            raise StlrError(code, _s(self._lib.stlr_builder_error(self._b)) or _s(self._lib.stlr_error_string(code)))
+
+    def scene(self, t0, t1):
+        self._check(self._lib.stlr_builder_scene(self._b, t0, t1))
+
+    def picture(self, src, x, y, w, h, fi=0.0, t=None, crop=None, crop1=None, to=None, ease=None, lossless=False):
+        """src: a path, the bytes of a JPEG/PNG/WebP file, or (width, height, channels, pixels) with channels 3
+        (RGB) or 4 (RGBA). crop/crop1: (sx, sy, sw, sh) fractions; to: (x, y, w, h) at the scene end."""
+        quad = lambda v: (C.c_double * 4)(*(v or (0, 0, 0, 0)))  # noqa: E731
+        layer = _Layer(x, y, w, h, fi, *(t or (0, 0)), quad(crop), quad(crop1), quad(to),
+                       (1 if ease == "inout" else 0) | (2 if lossless else 0), 0)
+        if isinstance(src, tuple):
+            pw, ph, ch, px = src
+            self._check(self._lib.stlr_builder_pixels(self._b, C.byref(layer), bytes(px), pw, ph, ch))
+            return
+        data = bytes(src) if isinstance(src, (bytes, bytearray, memoryview)) else Path(src).read_bytes()
+        self._check(self._lib.stlr_builder_picture(self._b, C.byref(layer), data, len(data)))
+
+    def rect(self, x, y, w, h, color, stroke=0.0, t=None):
+        """color: "#rrggbb" or 0xRRGGBB; stroke 0 = filled; t = (from, to) seconds from the scene start."""
+        self._check(self._lib.stlr_builder_rect(self._b, x, y, w, h, _color(color), stroke, *(t or (0, 0))))
+
+    def track(self, src, mime=None, lang=None, title=None, start=0.0, default=False):
+        """An audio, subtitle or attachment track stored unchanged: a path, or bytes plus mime. Returns its id."""
+        if isinstance(src, (bytes, bytearray, memoryview)):
+            data = bytes(src)
+        else:
+            data = Path(src).read_bytes()
+            mime = mime or _MIME.get(Path(src).suffix.lower().lstrip("."))
+        if not mime:
+            raise ValueError("mime is needed for this track")
+        enc = lambda v: v.encode() if v else None  # noqa: E731
+        out = C.c_uint32(0)
+        self._check(self._lib.stlr_builder_track(self._b, mime.encode(), enc(lang), enc(title), start, int(default),
+                                                 data, len(data), C.byref(out)))
+        return out.value
+
+    def chapter(self, t, title):
+        self._check(self._lib.stlr_builder_chapter(self._b, t, title.encode()))
+
+    def to_bytes(self):
+        """Encode the pictures (on all cores) and return the file. The builder cannot be used afterwards."""
+        data, n = C.c_void_p(), C.c_size_t()
+        self._check(self._lib.stlr_builder_finish(self._b, C.byref(data), C.byref(n)))
+        try:
+            return C.string_at(data, n.value)
+        finally:
+            self._lib.stlr_bytes_free(data, n)
+
+    def write(self, path):
+        data = self.to_bytes()
+        Path(path).write_bytes(data)
+        return len(data)
+
+    def close(self):
+        if self._b:
+            self._lib.stlr_builder_free(self._b)
+            self._b = None
+
+    __del__ = close
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+def build_project(project, out, lib=None):
+    """Build `out` from a project file (docs/PROJECT.md), like `stlr build`."""
+    lib = load_library(lib)
+    err = C.create_string_buffer(1024)
+    code = lib.stlr_build_project(str(project).encode(), str(out).encode(), err, len(err))
+    if code:
+        raise StlrError(code, err.value.decode("utf-8", "replace"))

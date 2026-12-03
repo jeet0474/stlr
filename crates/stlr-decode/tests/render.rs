@@ -155,3 +155,49 @@ fn moving_layers_are_not_cached_but_still_correct() {
     assert_eq!(at(&r.render(&mut d, 0.01).unwrap(), 16, 16), RED);
     assert_eq!(at(&r.render(&mut d, 3.99).unwrap(), 16, 16), YELLOW);
 }
+
+/// `STLR_BENCH="a.stlr;b.stlr" cargo test --release -p stlr-decode --test render bench -- --ignored --nocapture`
+/// Time per frame for moving (pan, zoom, fade) and still frames, and a hash of all pixels drawn, which must not
+/// change when the renderer is optimised.
+#[test]
+#[ignore]
+fn bench() {
+    use std::hash::{Hash, Hasher};
+    for path in std::env::var("STLR_BENCH").unwrap().split(';') {
+        let mut d = Decoder::open(std::fs::File::open(path).unwrap()).unwrap();
+        let fps = d.timeline().visual.fps;
+        let mut r = Renderer::new();
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let (mut moving, mut still, mut repeat) = ((0, 0.0), (0, 0.0), (0, 0.0));
+        for run in d.runs().into_iter().step_by(7).take(120) {
+            let frames = if run.count == 1 {
+                vec![run.first]
+            } else {
+                vec![run.first, run.first + run.count - 1]
+            };
+            for (k, f) in frames.into_iter().enumerate() {
+                let t = (f as f64 + 0.5) / fps;
+                let s = std::time::Instant::now();
+                let img = r.render(&mut d, t).unwrap();
+                let ms = s.elapsed().as_secs_f64() * 1000.0;
+                let slot = match (run.count, k) {
+                    (1, _) => &mut moving,
+                    (_, 0) => &mut still,
+                    _ => &mut repeat,
+                };
+                slot.0 += 1;
+                slot.1 += ms;
+                img.pixels.hash(&mut h);
+            }
+        }
+        eprintln!(
+            "{path}: moving {} frames {:.1} ms each, still {} frames {:.1} ms each (repeated {:.1} ms), pixels hash {:016x}",
+            moving.0,
+            moving.1 / moving.0.max(1) as f64,
+            still.0,
+            still.1 / still.0.max(1) as f64,
+            repeat.1 / repeat.0.max(1) as f64,
+            h.finish()
+        );
+    }
+}

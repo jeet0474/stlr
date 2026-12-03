@@ -109,7 +109,8 @@ pub fn mime_for(path: &Path) -> Option<&'static str> {
     })
 }
 
-fn kind_for(mime: &str) -> &'static str {
+/// Track type (`audio`, `subtitles`, `attachment`) from a media type.
+pub fn kind_for(mime: &str) -> &'static str {
     if mime.starts_with("audio/") {
         "audio"
     } else if mime.starts_with("text/") || mime == "application/x-subrip" {
@@ -130,6 +131,18 @@ pub fn load(path: impl AsRef<Path>) -> Result<Builder> {
         b.bg = bg;
     }
     b.meta = p.meta;
+    let mut files: Vec<_> = p
+        .scenes
+        .iter()
+        .flat_map(|s| &s.layers)
+        .filter_map(|l| match l {
+            LayerSpec::Picture(q) => Some(dir.join(&q.picture)),
+            LayerSpec::Rect(_) => None,
+        })
+        .collect();
+    files.sort();
+    files.dedup();
+    b.prepare_files(&files);
     for s in p.scenes {
         let mut layers = Vec::with_capacity(s.layers.len());
         for l in s.layers {

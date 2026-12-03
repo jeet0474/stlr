@@ -1,4 +1,4 @@
-//! C interface to the STLR decoder. The header is `include/stlr.h`; keep the two in sync.
+//! C interface to the STLR decoder and encoder (`builder.rs`). The header is `include/stlr.h`; keep the two in sync.
 //!
 //! Every entry point checks its pointers, never unwinds into C (panics become `STLR_ERR_PANIC`), and never frees
 //! memory it did not allocate.
@@ -9,6 +9,9 @@ use std::cell::{OnceCell, RefCell};
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::io::Cursor;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+
+mod builder;
+pub use builder::*;
 
 use stlr_decode::stlr_format::{self, Error as FormatError, Source};
 use stlr_decode::{Base, Decoder, Draw, Error, Renderer, Run};
@@ -208,7 +211,7 @@ fn open_ex(src: Src, l: StlrLimits, err: *mut c_int) -> *mut StlrDecoder {
 
 #[no_mangle]
 pub extern "C" fn stlr_api_version() -> u32 {
-    2
+    3
 }
 
 #[no_mangle]

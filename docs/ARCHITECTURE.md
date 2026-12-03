@@ -88,6 +88,9 @@ The header is [`crates/stlr-capi/include/stlr.h`](../crates/stlr-capi/include/st
 | `stlr_runs` | L2 | Runs of identical frames |
 | `stlr_render` | L3 | The finished frame as RGBA |
 | `stlr_close`, `stlr_last_error`, `stlr_error_string` | | Cleanup and messages |
+| `stlr_builder_new`, `_scene`, `_picture`, `_pixels`, `_rect`, `_track`, `_chapter`, `_background` | Encoder | Describe a video (API version 3) |
+| `stlr_builder_finish`, `stlr_bytes_free`, `stlr_builder_error`, `stlr_builder_free` | Encoder | Encode to bytes; messages; cleanup |
+| `stlr_build_project` | Encoder | A project file to an `.stlr` file, like `stlr build` |
 
 Opaque handles, plain structs, explicit error codes: stable across releases (semantic versioning).
 
@@ -102,6 +105,9 @@ The encoder does the work that makes files small, all of it on the visual side:
 - **Storage choice:** JPEG and WebP inputs pass through unchanged; other inputs become lossless WebP when that costs
   at most 1.5× a JPEG, else JPEG. Alpha and "keep exact" pictures stay lossless.
 - **Order:** entries are written in first-use order behind the index (fast start).
+- **Speed:** pictures are analysed (decoded, hashed) in parallel ahead of time when the project lists them, and
+  once per distinct file otherwise; encoding runs on all cores. A lossless trial on a sample of rows skips the
+  full lossless WebP attempt for photos and grain, where it cannot win. `stlr build -v` logs each step.
 
 Tracks are added as given (`add_track(bytes, mime, start, lang, …)`), never re-encoded. Converting audio to
 something else is the job of the caller or the CLI (which uses ffmpeg when asked).
@@ -111,8 +117,9 @@ something else is the job of the caller or the CLI (which uses ffmpeg when asked
 | Host | Interface |
 |---|---|
 | Rust | `stlr_encode::Builder` (`picture`, `layer`, `rect`, `scene`, `add_track`, `chapter`, `write`) |
-| Any language | the same through `stlr-capi` |
-| Python, Node | `stlr-py`; `stlr build` (encoding is not in `stlr-wasm`) |
+| Any language | the same through `stlr-capi` (`stlr_builder_*`, `stlr_build_project`) |
+| Python | `stlr.Builder`, `stlr.build_project` (through the C library) |
+| Node, browsers | `stlr build` (encoding is not in `stlr-wasm`) |
 | Editors, generators, no code | a documented **project JSON** (pictures by path, scenes, layers, tracks) → `stlr build project.json out.stlr` |
 | Anything that only plays MP4 | `stlr to-mp4` (renders through L3 and pipes frames to ffmpeg; tracks are copied unchanged) |
 
