@@ -57,6 +57,7 @@ Build and test with `cargo test` (Rust 1.75 or newer); [Usage](docs/USAGE.md) ha
 | [Usage](docs/USAGE.md) | Install, build, the command line, Rust, C, JavaScript and Python |
 | [Project JSON](docs/PROJECT.md) | Describe a video by picture paths and build it with `stlr build` |
 | [Web player](player/README.md) | A ready-to-use player page for `.stlr` and other video files |
+| [VLC plugin](integrations/vlc/README.md) | Watch `.stlr` files in VLC too: add one plugin file and VLC opens them like any other video (VLC 3.0, Windows) |
 | [Architecture](docs/ARCHITECTURE.md) | The crates, the three decoder levels, the encoder, the C library |
 | [Format specification](SPEC.md) | The file format, version 2 (draft) |
 | [Roadmap](docs/ROADMAP.md), [Development record](docs/DEVELOPMENT.md) | What is next; how each part was checked |

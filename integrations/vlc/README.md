@@ -23,7 +23,13 @@ The result is `target/vlc/libstlr_plugin.dll`, one file with the STLR library li
 ## Use
 
 - **Without installing:** set `VLC_PLUGIN_PATH` to the full path of `target/vlc` and start VLC, for example in PowerShell: `$env:VLC_PLUGIN_PATH = "D:\...\stlr\target\vlc"; & "C:\Program Files\VideoLAN\VLC\vlc.exe" lecture.stlr`. The path must be absolute.
-- **Installed:** copy the DLL into VLC's `plugins\demux` folder and run `vlc-cache-gen.exe "C:\Program Files\VideoLAN\VLC\plugins"` once (both need administrator rights).
+- **Installed** (checked with VLC 3.0.24 on Windows 11). VLC's own menus cannot add it: *Tools → Plugins and extensions* manages Lua add-ons only, not compiled plugins.
+  1. Find the folder VLC is installed in (on Windows usually under *Program Files*, in `VideoLAN\VLC`). Inside it, open `plugins\demux`.
+  2. Copy `libstlr_plugin.dll` into that folder. Windows asks for administrator rights.
+  3. Refresh VLC's list of plugins: run `vlc-cache-gen.exe` from the VLC folder in a terminal opened as administrator, with the VLC `plugins` folder as its argument.
+  4. Open a `.stlr` file in VLC (*Media → Open File*; choose "All files" if it is not listed). To open `.stlr` files with a double-click, use *Open with → Choose another app → VLC* in Windows, with "Always" ticked.
+
+  After a new build, copy the file again and repeat step 3. To remove it, delete the file and repeat step 3.
 
 ## Test
 
