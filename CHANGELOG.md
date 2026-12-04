@@ -33,6 +33,7 @@ The first release: the format, the reference decoder and encoder, and ways to us
 ### Fixed
 
 - A PNG whose palette is not whole RGB entries made the decoder panic (inside png 0.18.1, found by fuzzing); it is now refused with an error.
+- A rectangle with a huge outline width (for example 5.6e89) made the renderer's edge arithmetic overflow (found by fuzzing); it now clips like any rectangle reaching past the canvas.
 - Python `Builder.picture` with raw pixels did not check the buffer length, so a short buffer let the C library read past its end.
 - Raw pixel input skipped the decoder's size limits, and `width * height * channels` could overflow.
 - Near-duplicate detection ignored pictures under 8 pixels on a side and the right and bottom edges, so different pictures could be stored as one.

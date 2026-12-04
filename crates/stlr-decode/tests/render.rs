@@ -309,3 +309,19 @@ fn canvas_over_the_render_limit_is_an_error_not_an_allocation() {
     let mut d = open(8192); // 192 MiB: inside the limit
     assert_eq!(Renderer::new().render(&mut d, 0.5).unwrap().width, 8192);
 }
+
+#[test]
+fn huge_stroke_and_far_rects_clip_without_overflow() {
+    // found by fuzzing: a stroke of 5.6e89 made the edge arithmetic overflow
+    let mut d = decoder(
+        json!([{"t0": 0, "t1": 4, "layers": [
+            {"r": [30, 4, 24, 20], "c": "#00ff00", "s": 5.5e89},
+            {"r": [-1e300, -1e300, 1e300, 1e300], "c": "#0000ff", "s": 3},
+            {"r": [2, 2, 4, 4], "c": "#ff0000", "s": 1}]}]),
+        vec![],
+    );
+    let img = Renderer::new().render(&mut d, 1.0).unwrap();
+    assert_eq!(at(&img, 31, 5), [0, 255, 0], "a stroke wider than the rect fills it");
+    assert_eq!(at(&img, 2, 2), [255, 0, 0]);
+    assert_eq!(at(&img, 3, 3), [0, 0, 0], "a 1 px outline leaves the inside");
+}

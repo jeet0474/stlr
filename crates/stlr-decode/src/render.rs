@@ -459,10 +459,11 @@ impl Rgb {
             self.fill(x0, y0, x1, y1, c);
             return;
         }
-        self.fill(x0, y0, x1, (y0 + s - 1).min(y1), c);
-        self.fill(x0, (y1 - s + 1).max(y0), x1, y1, c);
-        self.fill(x0, y0, (x0 + s - 1).min(x1), y1, c);
-        self.fill((x1 - s + 1).max(x0), y0, x1, y1, c);
+        // saturating: a huge stroke or a rectangle far off the canvas (fuzzing found 5e89) only clips, never overflows
+        self.fill(x0, y0, x1, y0.saturating_add(s - 1).min(y1), c);
+        self.fill(x0, y1.saturating_sub(s - 1).max(y0), x1, y1, c);
+        self.fill(x0, y0, x0.saturating_add(s - 1).min(x1), y1, c);
+        self.fill(x1.saturating_sub(s - 1).max(x0), y0, x1, y1, c);
     }
 }
 
