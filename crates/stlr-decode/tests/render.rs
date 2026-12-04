@@ -237,3 +237,54 @@ fn png_with_broken_palette_is_an_error_not_a_panic() {
     chunk(&mut png, b"IEND", &[]);
     assert!(decode_picture(Kind::PNG, &png).is_err());
 }
+
+/// Cache cost: plays each file in order (every distinct frame), at the default budget and at 64 MiB, and prints how
+/// often pictures were decoded and resized and how long it took. The pixels hash must not depend on the budget.
+/// `STLR_BENCH="a.stlr;b.stlr" cargo test --release -p stlr-decode --test render cache_bench -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn cache_bench() {
+    use std::hash::{Hash, Hasher};
+    for path in std::env::var("STLR_BENCH").unwrap().split(';') {
+        let mut hashes = Vec::new();
+        for budget in [512usize << 20, 64 << 20] {
+            let mut d = Decoder::open(std::fs::File::open(path).unwrap()).unwrap();
+            let fps = d.timeline().visual.fps;
+            let pictures = d
+                .timeline()
+                .visual
+                .scenes
+                .iter()
+                .flat_map(|s| {
+                    s.layers.iter().filter_map(|l| match l {
+                        stlr_decode::stlr_format::Layer::Picture(p) => Some(p.a),
+                        _ => None,
+                    })
+                })
+                .collect::<std::collections::HashSet<_>>()
+                .len();
+            let mut r = Renderer::with_budget(budget);
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            let s = std::time::Instant::now();
+            for run in d.runs() {
+                r.render(&mut d, (run.first as f64 + 0.5) / fps)
+                    .unwrap()
+                    .pixels
+                    .hash(&mut h);
+            }
+            let st = r.stats();
+            eprintln!(
+                "{path} budget {} MiB: {pictures} pictures, {} decodes, {} resizes, {:.2} s",
+                budget >> 20,
+                st.decodes,
+                st.resizes,
+                s.elapsed().as_secs_f64()
+            );
+            hashes.push(h.finish());
+        }
+        assert!(
+            hashes.windows(2).all(|w| w[0] == w[1]),
+            "{path}: pixels depend on the cache budget"
+        );
+    }
+}

@@ -114,7 +114,8 @@ Browsers and Node can play files but not make them; the WebAssembly build has no
 | Any app that plays MP4 | Done: `stlr to-mp4` exports the same frames with the same audio |
 | ffmpeg (and through it mpv, ffplay, OBS, Kodi, HandBrake) | Planned: a demuxer using the C library |
 | Android Media3 / ExoPlayer | Planned: an extension over a JNI build |
-| GStreamer, VLC | Planned: plugins over the C library |
+| VLC 3.0 | Done on Windows: a [demuxer plugin](../integrations/vlc/README.md) over the C library; play, seek, audio and captions |
+| GStreamer | Planned: a plugin over the C library |
 | Apple platforms | Planned: a Swift package that draws into a view |
 
 ## Licence

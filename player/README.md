@@ -33,6 +33,8 @@ To add STLR playback to your own page, load `stlr-core.js` and `stlr.js` after a
 | `tests/test_player.js` | CI, Node only | Drawing, fades, flashes, pan and zoom, audio timing, captions, releasing pictures, `close()` |
 | `tests/test_player_browser.py` | Locally, Edge through Playwright | Frames on the canvas against the Rust renderer, audio, playback to the end, captions, an MP4 afterwards |
 | `tests/test_player_streaming.py` | Locally, Edge | A 120-photo video over HTTP: bytes fetched, pictures kept in memory, waiting on a slow network, local files |
+| `tests/first_frame.py` | Locally, Edge | Measures, does not pass or fail: time to the first frame and to playback on throttled 4G and 3G, against an MP4 |
+| `tests/reuse_cost.py` | Locally, Edge | Measures: pictures decoded and bytes fetched while playing a file through, to catch work done twice |
 
 The fixtures are project files (`tests/fixtures/*.json`) built with `stlr build`:
 

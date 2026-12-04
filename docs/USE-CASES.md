@@ -33,28 +33,30 @@ The figures come from [Benchmarks](BENCHMARKS.md); points without a figure follo
 
 **Where STLR is better**
 
-- **Smaller files, less data.** Pictures take 1.6 to 31 times less space than in a best-tuned MP4, so a viewer downloads less. A picture shown ten times is downloaded once.
+- **Smaller files, less data.** Pictures take 1.6 to 31 times less space than in a best-tuned MP4, so a viewer downloads less. A picture shown many times is downloaded once: the web player keeps up to 64 MB of the pictures it has read.
 - **Text stays sharp.** Slides, screenshots and diagrams come out pixel for pixel the same as the source, so small text reads well on a phone. The MP4s lose some detail instead (41 to 44 dB against the source).
 - **Faster to make.** Building the file took 7 to 87 times less time than exporting the MP4, because no frame is encoded.
 - **Faster seeking.** Any moment can be drawn on its own, with no decoding from an earlier keyframe. In the web player, seeks took 11 to 96 ms against 210 to 244 ms for the MP4.
 - **Less work while playing.** Between changes the player draws nothing new. The web player used 11 to 27% of one CPU core against 20 to 30% for the MP4. Battery use has not been measured.
-- **Starts before it has all downloaded.** A player fetches only the parts it needs: opening a 118 MB file over HTTP read 8% of it.
+- **Shows its first frame before it has all downloaded.** A player fetches only the parts it needs (sound still waits for the whole audio track, see below): opening a 118 MB file over HTTP read 8% of it.
 - **Cheap changes.** Fixing a typo on one slide or moving a cut changes one picture or a few numbers. An MP4 has to be exported again.
 - **Sharp zoom, several screen sizes.** Pictures can be stored larger than the screen, and one file can hold a 720p, 1080p or 4K class picture set.
 - **The pictures stay usable.** Slides and photos can be taken out of the file at their stored quality, for notes, thumbnails or a PDF. Captions and chapters stay text, as in an MP4.
 
 **Where MP4 is better**
 
-- **It plays everywhere.** Phones, TVs, browsers and every video site play MP4. STLR needs the [web player](../player/README.md) or the library. Course platforms and video sites take MP4 uploads, so for them use `stlr to-mp4`.
+- **It plays everywhere.** Phones, TVs, browsers and every video site play MP4. STLR needs the [web player](../player/README.md), the [VLC plugin](../integrations/vlc/README.md) (Windows so far) or the library. Course platforms and video sites take MP4 uploads, so for them use `stlr to-mp4`.
 - **Hardware decoding.** Almost every device decodes H.264 in a dedicated chip. STLR is drawn in software, which is cheap for still pictures but not yet tested on weak devices.
 - **Streaming and platforms.** There is no HLS or DASH packaging, adaptive bitrate or DRM for STLR.
 - **Any content.** MP4 stores camera footage, screen recordings and animation. STLR stores still pictures, pans, zooms, fades and rectangles; anything else has to be drawn into a picture first.
-- **Existing videos.** An MP4 cannot be turned into STLR; STLR is made from the original pictures. Video editors cannot export STLR yet.
+- **Existing videos.** STLR is made from the original pictures, which an MP4 no longer has. A slide screencast can be rebuilt approximately from its video, but it keeps the MP4's quality loss ([benchmarks, section 11](BENCHMARKS.md#11-real-lectures)). Video editors cannot export STLR yet.
 - **A settled standard.** The STLR format is still a draft (version 2), and files may need rebuilding before version 1.0.
+- **Newer codecs on photos and long stills.** AV1 and HEVC store the photo slideshow and the podcast's still cards in less space than STLR, at lower quality ([benchmarks, section 9](BENCHMARKS.md#9-against-hevc-and-av1)). STLR keeps its lead for zoom and pan and for slides.
+- **Starting playback on a slow connection.** The first frame shows as fast as an MP4's, but playback with sound waits until the whole audio track has arrived: 18 to 34 seconds on a 3G connection in the benchmarks, against under 3 seconds for MP4 ([benchmarks, section 10](BENCHMARKS.md#10-starting-over-a-slow-connection)).
 - **Narration-heavy videos.** The audio is the same in both, so when a voice fills most of the file, a carefully tuned MP4 is only 1.1 to 1.4 times larger.
 
 ## Making and playing STLR today
 
-- **Making files.** STLR files are made from the original pictures, by the tool that makes the video: through a [project JSON](PROJECT.md) and `stlr build`, or through the encoder in Rust, C or Python. An existing MP4 cannot be converted to STLR, because it no longer holds the original pictures.
+- **Making files.** STLR files are made from the original pictures, by the tool that makes the video: through a [project JSON](PROJECT.md) and `stlr build`, or through the encoder in Rust, C or Python. An existing MP4 no longer holds the original pictures; at best a slide screencast can be rebuilt approximately from its frames.
 - **Playing files.** The [web player](../player/README.md) plays them in a browser. Other players need the decoder library; an ffmpeg integration, which many players are built on, is planned ([roadmap](ROADMAP.md)).
 - **Where STLR is not supported yet,** `stlr to-mp4` makes an MP4 with the same frames and audio.

@@ -20,7 +20,9 @@ pub use stlr_format;
 #[cfg(feature = "render")]
 mod render;
 #[cfg(feature = "render")]
-pub use render::{decode_picture, resample, Filter, Picture, Renderer, Rgb, MAX_PICTURE_BYTES, MAX_PICTURE_SIDE};
+pub use render::{
+    decode_picture, resample, Filter, Picture, RenderStats, Renderer, Rgb, MAX_PICTURE_BYTES, MAX_PICTURE_SIDE,
+};
 
 /// Timeline features this decoder can draw.
 pub const SUPPORTED: &[&str] = &["anim"];

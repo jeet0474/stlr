@@ -4,14 +4,6 @@ use serde_json::{json, Value};
 use stlr_decode::stlr_format::{Kind, Timeline, Writer};
 use stlr_wasm::*;
 
-/// The exports share one output buffer, as they do in the single-threaded browser; `cargo test` runs tests on
-/// several threads, so each test holds this lock to keep another test from overwriting the buffer mid-read.
-static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-fn serial() -> std::sync::MutexGuard<'static, ()> {
-    SERIAL.lock().unwrap_or_else(|e| e.into_inner())
-}
-
 fn output(n: i32) -> Vec<u8> {
     let len = if n < 0 { -n - 1 } else { n } as usize;
     unsafe { std::slice::from_raw_parts(stlr_out_ptr(), len).to_vec() }
@@ -27,7 +19,6 @@ fn open(bytes: &[u8]) -> i32 {
 
 #[test]
 fn open_info_frame_entry_errors() {
-    let _serial = serial();
     let t: Timeline = serde_json::from_value(json!({"v": 2,
         "visual": {"canvas": [64, 64], "fps": 10, "dur": 4, "scenes": [
             {"t0": 0, "t1": 4, "layers": [{"a": 1, "x": 0, "y": 0, "w": 64, "h": 64, "fi": 1}]}]},
@@ -95,7 +86,6 @@ fn open_streaming(file: &[u8], chunk: usize) -> (i32, usize, usize) {
 
 #[test]
 fn streaming_open_reads_only_what_it_needs() {
-    let _serial = serial();
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../conformance/files/valid/");
     for (name, max_rounds) in [("pictures.stlr", 1), ("footer_layout.stlr", 4)] {
         let file = std::fs::read(format!("{dir}{name}")).unwrap();

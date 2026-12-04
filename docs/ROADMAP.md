@@ -11,7 +11,7 @@ The format and its reference implementation are built in phases. Each phase ends
 | 4 | `stlr-encode`, project JSON, `stlr build` | The benchmark files come out the same as the prototype's | Done |
 | 5 | `stlr-wasm` and the web player | The web player's tests pass | Done |
 | 6 | Conformance files, fuzzing, Android | Fuzzers run clean; plays on an Android 6 emulator | Done except Android |
-| 7 | Integrations, ffmpeg first | `ffplay file.stlr` plays | Not started |
+| 7 | Integrations | `vlc file.stlr` plays; `ffplay file.stlr` plays | VLC done on Windows; ffmpeg not started |
 
 ## Next
 
@@ -23,7 +23,8 @@ In rough order of priority:
 | Freeze the spec at version 2 | A last review. The reference implementation passes all conformance files. |
 | Android (phase 6) | `stlr-jni` with a Kotlin API, tested on an Android 6 emulator. Needs the Android SDK, NDK and emulator. |
 | ffmpeg (phase 7) | A demuxer using the C library, so ffmpeg-based players (ffplay, mpv, OBS, Kodi) open `.stlr` files. Needs an ffmpeg build setup. |
-| Other players | A Media3/ExoPlayer extension (after Android), GStreamer and VLC plugins, a Swift package, a `<stlr-video>` web element. |
+| VLC on Linux and macOS | The same plugin source built against `libvlccore-dev`; a CI job. |
+| Other players | A Media3/ExoPlayer extension (after Android), a GStreamer plugin, a Swift package, a `<stlr-video>` web element. |
 
 ## Not planned
 

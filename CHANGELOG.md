@@ -17,5 +17,12 @@ The first release: the format, the reference decoder and encoder, and ways to us
 - WebAssembly decoder and the npm package `stlr`, with streaming opens over HTTP Range requests and local files.
 - Web player (`player/`): plays `.stlr` and ordinary video files, decodes pictures only around the playing position.
 - Conformance files, a mutation test and three fuzz targets; CI on Linux, Windows and macOS; release packages.
+- VLC 3.0 plugin (`integrations/vlc`, Windows): plays `.stlr` files in VLC with their audio and subtitles, and seeks.
+- Web player: shows the first frame as soon as its own pictures arrive, then loads the rest; keeps the pictures it has read (up to 64 MB), so a picture that comes back is not fetched again.
+- `Renderer::stats()`: how many pictures were decoded and resized, to see what a cache budget costs.
+
+### Fixed
+
+- A PNG whose palette is not whole RGB entries made the decoder panic (inside png 0.18.1, found by fuzzing); it is now refused with an error.
 
 [0.1.0]: https://github.com/jeet0474/stlr/releases/tag/v0.1.0

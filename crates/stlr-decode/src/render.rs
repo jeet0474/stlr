@@ -86,7 +86,8 @@ pub fn decode_picture(kind: Kind, data: &[u8]) -> std::result::Result<Picture, S
             let mut r = d.read_info().map_err(|e| e.to_string())?;
             let (w, h) = (r.info().width, r.info().height);
             check(w, h)?;
-            // png 0.18.1 panics while expanding a palette that is not whole RGB entries (found by fuzzing)
+            // png 0.18.1 panics while expanding a palette that is not whole RGB entries (found by fuzzing). Fixed
+            // upstream in image-rs/image-png#682, not released yet (#721); remove this once a png release has the fix.
             if r.info()
                 .palette
                 .as_ref()
@@ -473,6 +474,14 @@ pub struct Renderer {
     /// The last frame drawn: a still scene asks for the same draw list many times.
     last: Option<(Frame, Rgb)>,
     threads: usize,
+    stats: RenderStats,
+}
+
+/// Work a renderer has done: pictures decoded and resized. More than once per picture means a cache dropped it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RenderStats {
+    pub decodes: u64,
+    pub resizes: u64,
 }
 
 impl Default for Renderer {
@@ -497,6 +506,7 @@ impl Renderer {
             previous: None,
             last: None,
             threads: std::thread::available_parallelism().map_or(1, |n| n.get()),
+            stats: RenderStats::default(),
         }
     }
 
@@ -504,6 +514,11 @@ impl Renderer {
     /// at once on separate threads.
     pub fn set_threads(&mut self, n: usize) {
         self.threads = n.max(1);
+    }
+
+    /// Pictures decoded and resized so far.
+    pub fn stats(&self) -> RenderStats {
+        self.stats
     }
 
     fn remember(&mut self, bytes: usize) {
@@ -524,6 +539,7 @@ impl Renderer {
         }
         let (kind, data) = dec.picture(id)?;
         let p = Arc::new(decode_picture(kind, &data).map_err(|e| Error::Picture(id, e))?);
+        self.stats.decodes += 1;
         self.remember(p.pixels.len());
         self.pictures.insert(id, p.clone());
         Ok(p)
@@ -609,6 +625,7 @@ impl Renderer {
                                 Arc::new(resize(&pic, bx, (c1 - c0) as usize, (r1 - r0) as usize, self.threads))
                             };
                             if !moving {
+                                self.stats.resizes += 1;
                                 self.remember(sized.pixels.len());
                                 self.sized.insert(key, sized.clone());
                             }

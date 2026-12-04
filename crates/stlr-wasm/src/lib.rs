@@ -62,7 +62,12 @@ type Dec = Decoder<Sparse>;
 
 static DECODERS: Mutex<Vec<Option<Dec>>> = Mutex::new(Vec::new());
 static SOURCES: Mutex<Vec<Option<Sparse>>> = Mutex::new(Vec::new());
-static OUT: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+// The last output of each thread. In a browser there is one thread per instance; natively (tests, other hosts)
+// each thread reads its own result, so calls from several threads cannot overwrite each other.
+thread_local! {
+    #[allow(clippy::missing_const_for_thread_local)] // false positive: the initializer is already const
+    static OUT: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
+}
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -70,7 +75,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn out(bytes: Vec<u8>) -> i32 {
     let n = bytes.len() as i32;
-    *lock(&OUT) = bytes;
+    OUT.with(|o| *o.borrow_mut() = bytes);
     n
 }
 
@@ -110,10 +115,10 @@ pub unsafe extern "C" fn stlr_free(ptr: *mut u8, len: usize) {
     drop(Vec::from_raw_parts(ptr, 0, len));
 }
 
-/// Where the last output (JSON, bytes or error message) starts.
+/// Where this thread's last output (JSON, bytes or error message) starts; valid until its next call.
 #[no_mangle]
 pub extern "C" fn stlr_out_ptr() -> *const u8 {
-    lock(&OUT).as_ptr()
+    OUT.with(|o| o.borrow().as_ptr())
 }
 
 fn open_source(src: Sparse) -> i32 {

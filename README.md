@@ -32,11 +32,12 @@ Slides, screenshots and diagrams come out pixel for pixel the same as the source
 
 It fits videos where pictures stay on screen for a while, come back, or move slowly ([use cases](docs/USE-CASES.md)). Where MP4 is still the better choice ([STLR and MP4 compared](docs/USE-CASES.md#compared-with-mp4)):
 
-- **Reach.** MP4 plays on every device and video site. STLR needs the [web player](player/README.md) or the library; course platforms and video sites take MP4, so convert with `stlr to-mp4` to upload.
+- **Reach.** MP4 plays on every device and video site. STLR needs the [web player](player/README.md), the [VLC plugin](integrations/vlc/README.md) or the library; course platforms and video sites take MP4, so convert with `stlr to-mp4` to upload.
 - **Content.** STLR is not for camera footage, screen recordings with constant motion, or games.
+- **Photos and long stills with newer codecs.** AV1 and HEVC store a photo slideshow or a podcast's still cards in less space than STLR, at lower quality. Against AV1, STLR keeps its lead for zoom and pan (6 times smaller pictures) and for the lecture slides (4 times), with exact text; for the tutorial's screenshots AV1 comes close in size ([benchmarks](docs/BENCHMARKS.md#9-against-hevc-and-av1)).
 - **Maturity.** The format is a draft, and video editors cannot export STLR yet.
 
-An STLR file is made where the video is made, from the original pictures: by a script or tool through a [project JSON](docs/PROJECT.md), or through the encoder library. It converts to MP4 (`stlr to-mp4`), but an MP4 cannot be turned into STLR, because the MP4 no longer has the original pictures.
+An STLR file is made where the video is made, from the original pictures: by a script or tool through a [project JSON](docs/PROJECT.md), or through the encoder library. It converts to MP4 (`stlr to-mp4`). The other way does not give the same result: an MP4 no longer has the original pictures. A slide screencast can be rebuilt approximately from its video, keeping the MP4's quality loss ([real lectures](docs/BENCHMARKS.md#11-real-lectures)).
 
 ## Status
 
@@ -44,7 +45,7 @@ In development, version 0.1.0 not yet released. Done and tested:
 
 - the decoder (stored pictures and tracks, draw lists, finished frames) for Rust, C, Python and WebAssembly;
 - the encoder (`stlr build` from a project JSON, or from Rust, C and Python code);
-- `stlr to-mp4`, and a [web player](player/README.md) that plays STLR and ordinary video files.
+- `stlr to-mp4`, a [web player](player/README.md) that plays STLR and ordinary video files, and a [VLC plugin](integrations/vlc/README.md) (VLC 3.0 on Windows).
 
 Build and test with `cargo test` (Rust 1.75 or newer); [Usage](docs/USAGE.md) has the details.
 

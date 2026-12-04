@@ -175,6 +175,72 @@ The percentages say how much less space the STLR file needs than that MP4.
 - **The cost is time.** Each upload needs an export first: 25 seconds to under 4 minutes for these videos on one laptop. Exporting grows with length, so a 60-minute zoom-heavy video takes tens of minutes. Keeping STLR pays off most for an archive where uploads are occasional.
 - **Nothing is lost by converting later.** The MP4 is made from the same frames whenever it is exported. Only the MP4's own compression (H.264 at CRF 23 here) lowers its quality, as it would for any export.
 
+## 9. Against HEVC and AV1
+
+The MP4s above use H.264, the codec every device plays. Newer codecs compress much better. Each video was also encoded as HEVC (x265, CRF 28) and AV1 (libaom, CRF 30, `cpu-used` 6), the usual "good quality" settings for each, from a near-lossless export of the same frames with the variable frame rate of the best-tuned MP4. The audio is the same in every file.
+
+Picture data and its quality against the original pictures:
+
+| Video | STLR pictures | H.264, best-tuned | HEVC (x265) | AV1 (libaom) |
+|---|---|---|---|---|
+| Recorded lecture | **0.34 MB**, exact | 1.95 MB, 41.2 dB | 1.48 MB, 40.0 dB | 1.32 MB, 42.6 dB |
+| Software tutorial | **0.27 MB**, exact | 1.47 MB, 43.8 dB | 0.70 MB, 38.8 dB | 0.29 MB, 43.9 dB |
+| Explainer, zoom and pan | **0.58 MB**, exact | 17.92 MB, 41.5 dB | 4.92 MB, 40.9 dB | 3.70 MB, 42.0 dB |
+| Photo slideshow | 28.93 MB, 58.1 dB | 56.32 MB, 37.1 dB | 16.57 MB, 35.7 dB | **10.74 MB**, 37.5 dB |
+| Video podcast | 0.85 MB, 42.6 dB | 1.34 MB, 40.0 dB | 0.12 MB, 39.5 dB | **0.11 MB**, 39.8 dB |
+
+Whole files:
+
+| Video | STLR | H.264, best-tuned | HEVC | AV1 |
+|---|---|---|---|---|
+| Recorded lecture | **3.7 MB** | 5.3 MB | 4.8 MB | 4.7 MB |
+| Software tutorial | **3.6 MB** | 4.8 MB | 4.0 MB | **3.6 MB** |
+| Explainer, zoom and pan | **2.5 MB** | 20.0 MB | 7.0 MB | 5.7 MB |
+| Photo slideshow | 30.6 MB | 58.1 MB | 18.4 MB | **12.5 MB** |
+| Video podcast | 7.0 MB | 7.5 MB | **6.3 MB** | **6.3 MB** |
+
+- **Zoom and pan keep a clear lead.** The explainer's pictures are 6 to 9 times smaller than in HEVC or AV1, because every moving frame still has to be encoded.
+- **Slides keep a lead, and stay exact.** The lecture's pictures are about 4 times smaller than in AV1. For the tutorial AV1 comes close in size (0.29 MB against 0.27 MB), but its text is not exact.
+- **Photos and long still cards favour the new codecs on size.** AV1 stores the slideshow in 10.7 MB against STLR's 28.9 MB, and the podcast's cards in 0.11 MB against 0.85 MB. STLR keeps far more detail there (58.1 dB against 37.5 dB for the photos), so this is not the same quality; storing the photos at tier 0 (12.0 MB, section 5) brings the slideshow close to AV1's size.
+- **Reach.** H.264 plays everywhere; HEVC and AV1 do not play on every device, especially older ones.
+
+## 10. Starting over a slow connection
+
+The web player was timed in Edge on two throttled connections, opening each file over HTTP: until the first frame is on screen, and until the video plays with its sound. The MP4s are the best-tuned ones, played by Edge's own `<video>`. Each value is the median of 3 runs (`player/tests/first_frame.py`, 4 December 2026).
+
+| Video | First frame, 4G | First frame, 3G | Plays, 4G | Plays, 3G |
+|---|---|---|---|---|
+| Recorded lecture | **0.27 s** / 0.43 s | **0.69 s** / 1.64 s | 3.5 s / **0.5 s** | 17.9 s / **1.7 s** |
+| Explainer, zoom and pan | 0.57 s / 0.44 s | 1.60 s / 1.65 s | 2.6 s / **0.5 s** | 11.7 s / **1.7 s** |
+| Photo slideshow | 1.73 s / **0.69 s** | 8.07 s / **3.15 s** | 4.7 s / **0.8 s** | 23.5 s / **3.2 s** |
+| Video podcast | 0.61 s / 0.61 s | **1.84 s** / 2.65 s | 6.6 s / **0.7 s** | 34.3 s / **2.7 s** |
+
+STLR first, MP4 second. 4G: 9 Mbit/s, 170 ms round trip. 3G: 1.6 Mbit/s, 300 ms.
+
+- **The first frame comes as fast as the MP4's, or faster,** except for photos. The player fetches only the header, the index, the timeline and the first frame's pictures. A photo slideshow has to fetch a whole first photo (about 1.6 MB), where the MP4 starts with one smaller, rougher keyframe.
+- **Playback with sound starts much later.** The audio track is stored as a whole file inside the STLR file, and the player downloads all of it before playing: 6.2 MB for the podcast, 34 seconds on 3G. An MP4 streams its audio. Streaming the stored audio (decoding it in parts as it arrives) is the fix; it is not done yet.
+
+## 11. Real lectures
+
+Three segments of MIT OpenCourseWare's *Introduction to Probability* (RES.6-012, John Tsitsiklis, licensed CC BY-NC-SA). Each is a slide screencast with the lecturer's voice and live handwriting on the slides, published as a 640×360 MP4.
+
+The original slides and ink are not available, only MIT's MP4, so the STLR files were rebuilt from it (`experiments/bench_real.py`):
+
+- The video was sampled every half second. Whenever the picture changed (a new slide, or new ink), the finished state became one picture. Handwriting therefore appears in steps of up to half a second, not stroke by stroke.
+- The pictures come from the MP4's decoded frames, so they keep its compression. A file made from the original slides would be sharper.
+- The audio is the MP4's own AAC stream and the subtitles are the course's `.srt` files, copied unchanged.
+
+| Segment | Length | Pictures | MIT's MP4 | STLR | MP4 video | STLR pictures | STLR against the MP4's frames (mean / lowest) |
+|---|---|---|---|---|---|---|---|
+| L01-02 | 5.6 min | 291 | 9.6 MB | **4.8 MB** (2.0×) | 6.4 MB | **1.9 MB** (3.4×) | 45.1 / 35.5 dB |
+| L02-02 | 9.0 min | 498 | 10.9 MB | **6.8 MB** (1.6×) | 5.9 MB | **2.1 MB** (2.7×) | 45.7 / 36.9 dB |
+| L03-02 | 8.0 min | 580 | 14.2 MB | **11.5 MB** (1.2×) | 9.8 MB | **7.4 MB** (1.3×) | 42.7 / 33.8 dB |
+
+The quality column compares STLR frames with the MP4's frames at 40 moments. The lowest values fall mid-stroke, where the STLR frame is up to half a second behind the ink.
+
+- **Even rebuilt from an already small MP4** (81 to 157 kbit/s of video), the STLR file is 1.2 to 2 times smaller. The segment with the most writing gains least.
+- **Handwriting is the costly part.** Every half second of writing is a new picture. Grouping the ink until the writing pauses (3 seconds) cut the pictures to 16 to 34 and the files to 3.0 to 5.1 MB, but showed ink before it was written: down to 23 dB at the worst moment. A tool that records the ink as it is drawn could store it far more cheaply than whole pictures; STLR has no way to describe strokes today.
+
 ## Where STLR helps little
 
 - **Narrated still slides against a carefully tuned MP4.** The pictures shrink 5 to 6 times, but the voice is most of the file.
@@ -183,6 +249,6 @@ The percentages say how much less space the STLR file needs than that MP4.
 
 ## Limits of these numbers
 
-- The pictures and narration are generated (drawn by a script, spoken by text-to-speech), chosen to look like each kind of video. Real videos will vary.
-- The MP4s use one encoder (x264) at one quality setting (CRF 23). Newer codecs such as HEVC and AV1 make the MP4 side smaller.
+- Sections 1 to 10 use generated pictures and narration (drawn by a script, spoken by text-to-speech), chosen to look like each kind of video. Section 11 uses three real lecture segments.
+- Sections 1 to 8 compare with H.264 (x264, CRF 23). Section 9 adds HEVC and AV1 at one setting each; other settings trade size against quality differently.
 - Captions add a few KB to each file (WebVTT in STLR, a text track in the MP4) and do not change the comparison.

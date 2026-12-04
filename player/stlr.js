@@ -15,11 +15,17 @@ const stlr = (() => {
   const AHEAD = 10, BEHIND = 2;          // seconds of pictures kept decoded around the playing position
   const KEEP_AHEAD = 20, KEEP_BEHIND = 6; // wider window before a picture is released (no reload churn at the edges)
   const MAX_LOADS = 4;                   // pictures decoded at the same time
+  // The compressed bytes of pictures already read are kept, so a picture that comes back later is decoded again but
+  // never fetched again. When the budget is full, the one whose next use is furthest away goes first. (Keeping decoded
+  // pictures too saved only decode time, at several times the memory: measured with tests/reuse_cost.py.)
+  const STORED_BUDGET = 64e6;
 
   let D = null, reader = null, dur = 0, active = false, playing = false, stalled = false, wall = 0, pos = 0;
   let raf = 0, lastTU = 0, lastSig = '', lastManage = 0, lastSync = 0, fps = 30, shownT = -1, validUntil = -1, shownCue = null;
   let scenes = [], kinds = new Map(), pics = new Map(), queue = [], loading = 0, waiters = [], pending = false;
+  let uses = new Map(), stored = new Map(), storedBytes = 0;   // picture id -> [[t0, t1], ...]; id -> Blob
   let track = null, cues = [], vol = 1, muted = false;
+  let tracksLoading = null;   // the audio and captions, loading after the first frame is shown; playback waits for them
   const stats = {
     draws: 0, lastDrawMs: 0, audioSeconds: 0, stalls: 0,
     picturesLoaded: 0, picturesReleased: 0, picturesResident: 0, pictureBytesResident: 0,
@@ -36,6 +42,27 @@ const stlr = (() => {
   function index(d) {   // per scene: [t0, t1, picture ids]; scenes are sorted by t0 (SPEC 3.1)
     kinds = new Map(d.entries.map((e) => [e.id, e.kind]));
     scenes = d.timeline.visual.scenes.map((s) => [s.t0, s.t1, [...new Set(s.layers.filter((l) => l.a !== undefined).map((l) => l.a))]]);
+    uses = new Map();
+    for (const [t0, t1, ids] of scenes) ids.forEach((id) => (uses.get(id) || uses.set(id, []).get(id)).push([t0, t1]));
+  }
+  function nextUse(id, t) {   // seconds until the picture is on screen again (0 if it is now), Infinity if never
+    for (const [t0, t1] of uses.get(id) || []) if (t1 > t) return Math.max(0, t0 - t);
+    return Infinity;
+  }
+  const furthestFirst = (ids, t) => ids.sort((a, b) => nextUse(b, t) - nextUse(a, t));
+  function storedBlob(d, id) {   // the compressed bytes, read once
+    const kept = stored.get(id);
+    if (kept) return Promise.resolve(kept);
+    return d.blob(id, PICTURE[kinds.get(id)]).then((b) => {
+      if (D === d && !stored.has(id)) {
+        stored.set(id, b); storedBytes += b.size;
+        for (const old of furthestFirst([...stored.keys()], pos)) {
+          if (storedBytes <= STORED_BUDGET) break;
+          if (old !== id) { storedBytes -= stored.get(old).size; stored.delete(old); }
+        }
+      }
+      return b;
+    });
   }
   function idsBetween(a, b) {   // pictures of scenes overlapping [a, b]
     let lo = 0, hi = scenes.length;
@@ -72,7 +99,7 @@ const stlr = (() => {
       const id = queue.shift(), p = pics.get(id), d = D;
       if (!p) continue;
       loading++;
-      d.blob(id, PICTURE[kinds.get(id)])
+      storedBlob(d, id)
         .then((b) => createImageBitmap(b))
         .then((bmp) => {
           if (D !== d || pics.get(id) !== p) { bmp.close(); return; }   // closed or released meanwhile
@@ -266,9 +293,9 @@ const stlr = (() => {
   function tick() {
     if (!active || !playing) return;
     const t = cur(), now = performance.now();
-    if (!stalled && !render(false)) {   // pictures for this frame are not decoded yet: hold the clock
+    if (!stalled && (tracksLoading || !render(false))) {   // audio or this frame's pictures not there yet: hold the clock
       pos = t; stalled = true; stats.stalls++; stopAudio(); emit('waiting');
-    } else if (stalled && isReady(idsForFrame(pos))) {
+    } else if (stalled && !tracksLoading && isReady(idsForFrame(pos))) {
       stalled = false; wall = performance.now(); startAudio(pos); render(true); emit('playing');
     }
     if (now - lastManage > 500) { lastManage = now; manage(cur()); }
@@ -283,7 +310,7 @@ const stlr = (() => {
     waiters.push(() => {});   // render() fires 'seeked' once the frame is on screen
     const shown = render(true);
     if (playing) {
-      if (shown) { stalled = false; startAudio(pos); }
+      if (shown && !tracksLoading) { stalled = false; startAudio(pos); }
       else if (!stalled) { stalled = true; stats.stalls++; stopAudio(); emit('waiting'); }
     }
     emit('timeupdate');
@@ -302,7 +329,7 @@ const stlr = (() => {
       if (playing) return Promise.resolve();
       if (pos >= dur) pos = 0;
       wall = performance.now(); playing = true; stalled = false; lastSig = '';
-      if (render(true)) startAudio(pos); else { stalled = true; stats.stalls++; emit('waiting'); }
+      if (render(true) && !tracksLoading) startAudio(pos); else { stalled = true; stats.stalls++; emit('waiting'); }
       emit('play'); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
       return Promise.resolve();
     },
@@ -334,7 +361,7 @@ const stlr = (() => {
       el.removeAttribute('src');
       if (el.load) el.load();
     }
-    track = null; cues = []; scenes = [];
+    track = null; cues = []; scenes = []; tracksLoading = null; uses = new Map(); stored = new Map(); storedBytes = 0;
   }
   function detach() {   // also during an open() that has not attached yet: its pictures and decoder go too
     playing = false; stalled = false; cancelAnimationFrame(raf);
@@ -372,19 +399,24 @@ const stlr = (() => {
         maxPicturesResident: 0, maxPictureBytesResident: 0, stalls: 0, audioSeconds: 0 });
       index(d);
       try {
-        const first = manage(0);   // the first frame's pictures before showing anything
-        await Promise.all([...first].map((id) => request(id, true)));
-        if (me !== opening) throw aborted();
-        cues = await loadCaptions(d);
-        track = await loadAudio(d);
+        // only the first frame's pictures before showing anything; what comes next, the audio and the captions
+        // load after it, so the first frame does not wait for the whole audio track
+        await Promise.all([...idsForFrame(0)].map((id) => request(id, true)));
         if (me !== opening) throw aborted();
       } catch (err) {
         if (D === d) { freeAll(); d.close(); D = null; reader = null; }
         throw err;
       }
       canvas.width = d.timeline.visual.canvas[0]; canvas.height = d.timeline.visual.canvas[1];
-      attach(); render(true);
+      attach(); render(true); manage(0);
       setTimeout(() => { emit('loadedmetadata'); emit('timeupdate'); }, 0);   // after the caller has attached its listeners
+      const loading = tracksLoading = Promise.all([loadCaptions(d), loadAudio(d)]).then(([c, t]) => {
+        if (me !== opening) { if (t) URL.revokeObjectURL(t.url); return; }   // a newer open() or close() came first
+        cues = c; track = t; applyVol();
+        if (ccBtn && active) ccBtn.style.display = cues.length ? '' : 'none';
+        if (capsOn) render(true);   // a caption may be due on the frame already shown
+      }).catch((err) => { console.warn('stlr: audio or captions not loaded:', err); })
+        .finally(() => { if (tracksLoading === loading) tracksLoading = null; });
     },
     /** Resolves when the frame at the current position is on screen (after a seek, its pictures are decoded). */
     ready() { return D && render(false) ? Promise.resolve() : new Promise((res) => waiters.push(res)); },
