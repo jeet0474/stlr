@@ -112,7 +112,7 @@ Browsers and Node can play files but not make them; the WebAssembly build has no
 |---|---|
 | Web pages | Done: the npm package and the [web player](../player/README.md) |
 | Any app that plays MP4 | Done: `stlr to-mp4` exports the same frames with the same audio |
-| ffmpeg (and through it mpv, ffplay, OBS, Kodi, HandBrake) | Planned: a demuxer using the C library |
+| FFmpeg (and through it mpv, ffplay, OBS, Kodi, HandBrake) | Done for FFmpeg 8.1, built on Windows: a [demuxer](../integrations/ffmpeg/README.md) over the C library, built into FFmpeg with `--enable-libstlr`. Not yet part of FFmpeg itself, so other programs need an FFmpeg built this way |
 | Android Media3 / ExoPlayer | Planned: an extension over a JNI build |
 | VLC 3.0 | Done on Windows: a [demuxer plugin](../integrations/vlc/README.md) over the C library; play, seek, audio and captions |
 | GStreamer | Planned: a plugin over the C library |

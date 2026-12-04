@@ -45,7 +45,7 @@ The figures come from [Benchmarks](BENCHMARKS.md); points without a figure follo
 
 **Where MP4 is better**
 
-- **It plays everywhere.** Phones, TVs, browsers and every video site play MP4. STLR needs the [web player](../player/README.md), the [VLC plugin](../integrations/vlc/README.md) (Windows so far) or the library. Course platforms and video sites take MP4 uploads, so for them use `stlr to-mp4`.
+- **It plays everywhere.** Phones, TVs, browsers and every video site play MP4. STLR needs the [web player](../player/README.md), the [VLC plugin](../integrations/vlc/README.md) (Windows so far), an [FFmpeg built with its demuxer](../integrations/ffmpeg/README.md) or the library. Course platforms and video sites take MP4 uploads, so for them use `stlr to-mp4`.
 - **Hardware decoding.** Almost every device decodes H.264 in a dedicated chip. STLR is drawn in software, which is cheap for still pictures but not yet tested on weak devices.
 - **Streaming and platforms.** There is no HLS or DASH packaging, adaptive bitrate or DRM for STLR.
 - **Any content.** MP4 stores camera footage, screen recordings and animation. STLR stores still pictures, pans, zooms, fades and rectangles; anything else has to be drawn into a picture first.
@@ -58,5 +58,5 @@ The figures come from [Benchmarks](BENCHMARKS.md); points without a figure follo
 ## Making and playing STLR today
 
 - **Making files.** STLR files are made from the original pictures, by the tool that makes the video: through a [project JSON](PROJECT.md) and `stlr build`, or through the encoder in Rust, C or Python. An existing MP4 no longer holds the original pictures; at best a slide screencast can be rebuilt approximately from its frames.
-- **Playing files.** The [web player](../player/README.md) plays them in a browser. Other players need the decoder library; an ffmpeg integration, which many players are built on, is planned ([roadmap](ROADMAP.md)).
+- **Playing files.** The [web player](../player/README.md) plays them in a browser. VLC plays them with the [plugin](../integrations/vlc/README.md). FFmpeg reads them when built with the [STLR demuxer](../integrations/ffmpeg/README.md); players built on FFmpeg (mpv, Kodi and others) gain support only with such a build, or once the demuxer is part of FFmpeg itself.
 - **Where STLR is not supported yet,** `stlr to-mp4` makes an MP4 with the same frames and audio.

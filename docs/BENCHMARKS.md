@@ -241,6 +241,40 @@ The quality column compares STLR frames with the MP4's frames at 40 moments. The
 - **Even rebuilt from an already small MP4** (81 to 157 kbit/s of video), the STLR file is 1.2 to 2 times smaller. The segment with the most writing gains least.
 - **Handwriting is the costly part.** Every half second of writing is a new picture. Grouping the ink until the writing pauses (3 seconds) cut the pictures to 16 to 34 and the files to 3.0 to 5.1 MB, but showed ink before it was written: down to 23 dB at the worst moment. A tool that records the ink as it is drawn could store it far more cheaply than whole pictures; STLR has no way to describe strokes today.
 
+## 12. Other formats for timed pictures
+
+Formats that also store pictures with timing, on the same five videos. Each was made at its usual "good quality" setting:
+
+- **ZIP of the originals:** the original pictures, the project JSON and the tracks, zipped (deflate). This is STLR's idea with no format around it.
+- **Animated WebP** (libwebp, quality 80) and **AVIF sequence** (libaom AV1, CRF 30): image formats with per-frame timing. Neither can hold audio.
+- **VP9** (libvpx, CRF 33, variable frame rate): the open web video codec.
+
+The three frame formats were made like section 9, from a near-lossless export of the STLR file, so a still scene is one long frame. Their totals add the same audio and caption bytes the STLR file holds. Quality is PSNR against the original pictures, as in section 2 (`experiments/bench_formats.py`).
+
+Whole file and its quality:
+
+| Video | STLR | ZIP of originals | Animated WebP | AVIF sequence | VP9 |
+|---|---|---|---|---|---|
+| Recorded lecture | **3.67 MB**, exact | 4.23 MB, exact | 12.28 MB, 41.8 dB | 4.65 MB, 42.6 dB | 8.78 MB, 42.4 dB |
+| Software tutorial | **3.61 MB**, exact | 4.18 MB, exact | 5.12 MB, 42.6 dB | 3.63 MB, 43.9 dB | 6.14 MB, 43.4 dB |
+| Explainer, zoom and pan | 2.51 MB, exact | **2.46 MB**, exact | 214.45 MB, 42.4 dB | 5.65 MB, 42.0 dB | 9.19 MB, 41.2 dB |
+| Photo slideshow | 30.62 MB, 58.1 dB | 41.68 MB, exact | 891.30 MB, 36.1 dB | **12.45 MB**, 37.5 dB | 28.21 MB, 36.7 dB |
+| Video podcast | 7.03 MB, 42.6 dB | 16.98 MB, exact | 7.64 MB, 39.9 dB | **6.30 MB**, 39.8 dB | 6.61 MB, 40.0 dB |
+
+Time to make (seconds; for the frame formats, the encode alone, from the near-lossless export):
+
+| Video | STLR (`stlr build`) | ZIP | Animated WebP | AVIF sequence | VP9 |
+|---|---|---|---|---|---|
+| Recorded lecture | 3.4 | 0.2 | 144 | 56 | 26 |
+| Software tutorial | 3.4 | 0.2 | 18 | 24 | 78 |
+| Explainer, zoom and pan | 1.8 | 0.1 | 871 | 564 | 135 |
+| Photo slideshow | 2.5 | 3.3 | 1,272 | 640 | 178 |
+| Video podcast | 9.8 | 0.9 | 57 | 15 | 6 |
+
+- **A ZIP of the originals is exact but larger** where the originals are larger than the video needs: 2.5 MB photos for a 1080p slideshow, full-size PNG cards in the podcast. STLR stores each picture at the size its largest use needs. Where they are already that size (the explainer's four JPEGs), the two are the same size. A ZIP also needs its own player.
+- **Animated WebP stores every frame as a whole picture.** That is fine for stills but explodes when something moves: 214 MB for the explainer and 891 MB for the photo pans.
+- **AVIF and VP9 are smallest on the photos and the podcast, at lower quality:** AVIF 12.45 MB at 37.5 dB against STLR's 30.62 MB at 58.1 dB, and 39.8 against 42.6 dB on the podcast. They took 6 seconds to 11 minutes to encode (AVIF on the photos the longest) where STLR took 1.8 to 9.8 seconds. AVIF plays natively on Android 12 and later only, and neither image format holds the audio.
+
 ## Where STLR helps little
 
 - **Narrated still slides against a carefully tuned MP4.** The pictures shrink 5 to 6 times, but the voice is most of the file.
@@ -249,6 +283,6 @@ The quality column compares STLR frames with the MP4's frames at 40 moments. The
 
 ## Limits of these numbers
 
-- Sections 1 to 10 use generated pictures and narration (drawn by a script, spoken by text-to-speech), chosen to look like each kind of video. Section 11 uses three real lecture segments.
-- Sections 1 to 8 compare with H.264 (x264, CRF 23). Section 9 adds HEVC and AV1 at one setting each; other settings trade size against quality differently.
+- Sections 1 to 10 and 12 use generated pictures and narration (drawn by a script, spoken by text-to-speech), chosen to look like each kind of video. Section 11 uses three real lecture segments.
+- Sections 1 to 8 compare with H.264 (x264, CRF 23). Section 9 adds HEVC and AV1, and section 12 other formats, at one setting each; other settings trade size against quality differently.
 - Captions add a few KB to each file (WebVTT in STLR, a text track in the MP4) and do not change the comparison.

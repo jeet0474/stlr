@@ -18,6 +18,7 @@ The first release: the format, the reference decoder and encoder, and ways to us
 - Web player (`player/`): plays `.stlr` and ordinary video files, decodes pictures only around the playing position.
 - Conformance files, a mutation test and three fuzz targets; CI on Linux, Windows and macOS; release packages.
 - VLC 3.0 plugin (`integrations/vlc`, Windows): plays `.stlr` files in VLC with their audio and subtitles, and seeks.
+- FFmpeg demuxer (`integrations/ffmpeg`, FFmpeg 8.1, built on Windows): `ffmpeg` and `ffprobe` built with `--enable-libstlr` open `.stlr` files, with one video frame per change and the audio and subtitle tracks passed through at their start times.
 - Web player: shows the first frame as soon as its own pictures arrive, then loads the rest; keeps the pictures it has read (up to 64 MB), so a picture that comes back is not fetched again.
 - `Renderer::stats()`: how many pictures were decoded and resized, to see what a cache budget costs.
 - `Decoder::runs_iter()`: the runs one at a time, without keeping them; `stlr info` uses it.
