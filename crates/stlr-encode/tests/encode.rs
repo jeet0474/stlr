@@ -216,6 +216,7 @@ fn timeline_tracks_and_first_use_order() {
     };
     let tid = b.add_track(track, vtt.clone());
     b.chapter(2.0, "Two");
+    b.chapter(0.5, "One"); // added out of order: stored sorted, as SPEC requires
     let mut d = open(b.to_bytes().unwrap());
     let t = d.timeline().clone();
     assert_eq!(
@@ -223,8 +224,13 @@ fn timeline_tracks_and_first_use_order() {
         (2, vec!["anim".to_string()], 5.0, 25.0)
     );
     assert_eq!(
-        (t.tracks[0].id, t.chapters[0].title.as_str(), t.meta["title"].as_str()),
-        (tid, "Two", Some("test"))
+        (
+            t.tracks[0].id,
+            t.chapters[0].title.as_str(),
+            t.chapters[1].title.as_str(),
+            t.meta["title"].as_str()
+        ),
+        (tid, "One", "Two", Some("test"))
     );
     assert_eq!(d.track_data(tid).unwrap(), vtt, "tracks stored unchanged");
     let order: Vec<u32> = d.reader().entries().iter().map(|e| e.id).collect();
@@ -276,4 +282,62 @@ fn project_json_builds_a_file() {
         "incomplete layer is an error"
     );
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn small_and_edge_pixels_count_for_near_duplicates() {
+    let px = |w: u32, h: u32, f: &dyn Fn(u32, u32) -> [u8; 3]| {
+        Input::Pixels(Picture {
+            width: w,
+            height: h,
+            channels: 3,
+            pixels: (0..w * h).flat_map(|i| f(i % w, i / w)).collect(),
+        })
+    };
+    let mut b = Builder::new([64, 64], 30.0, 1);
+    // under 8 px on a side: no whole 8×8 block, so these used to be merged without comparing a pixel
+    let red = full(&mut b, px(6, 6, &|_, _| [255, 0, 0]), 6.0, 6.0);
+    let blue = full(&mut b, px(6, 6, &|_, _| [0, 0, 255]), 6.0, 6.0);
+    let line_a = full(&mut b, px(1, 20, &|_, _| [0, 0, 0]), 1.0, 20.0);
+    let line_b = full(&mut b, px(1, 20, &|_, _| [255, 255, 255]), 1.0, 20.0);
+    // 20×20: identical except the last 4 columns, which fall outside every whole 8×8 block
+    let base = |x: u32, y: u32| [(x * 12) as u8, (y * 12) as u8, 100];
+    let a = full(&mut b, px(20, 20, &base), 20.0, 20.0);
+    let edge = full(
+        &mut b,
+        px(20, 20, &|x, y| if x >= 16 { [255, 255, 255] } else { base(x, y) }),
+        20.0,
+        20.0,
+    );
+    assert_ne!(red, blue);
+    assert_ne!(line_a, line_b);
+    assert_ne!(a, edge);
+}
+
+#[test]
+fn pixel_input_follows_the_decoder_limits() {
+    let mut b = Builder::new([64, 64], 30.0, 1);
+    let pic = |w: u32, h: u32, ch: u8, n: usize| {
+        Input::Pixels(Picture {
+            width: w,
+            height: h,
+            channels: ch,
+            pixels: vec![0; n],
+        })
+    };
+    // width * height * channels overflowed u32 here and matched a short buffer
+    assert!(b.picture(pic(65536, 65536, 4, 0), 8.0, 8.0, false).is_err());
+    assert!(
+        b.picture(pic(16385, 1, 3, 16385 * 3), 8.0, 8.0, false).is_err(),
+        "side over the limit"
+    );
+    assert!(
+        b.picture(pic(8192, 8192, 3, 8192 * 8192 * 3), 8.0, 8.0, false).is_err(),
+        "over 64 MiB as RGBA"
+    );
+    assert!(b.picture(pic(0, 4, 3, 0), 8.0, 8.0, false).is_err());
+    assert!(b.picture(pic(4, 4, 2, 32), 8.0, 8.0, false).is_err());
+    assert!(b.picture(pic(4, 4, 3, 47), 8.0, 8.0, false).is_err());
+    assert!(b.picture(pic(4, 4, 3, 49), 8.0, 8.0, false).is_err());
+    assert!(b.picture(pic(4, 4, 3, 48), 8.0, 8.0, false).is_ok());
 }

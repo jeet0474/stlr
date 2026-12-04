@@ -27,11 +27,13 @@ The result is `target/vlc/libstlr_plugin.dll`, one file with the STLR library li
 
 ## Test
 
-`python integrations/vlc/test_vlc.py file.stlr ...` plays each file from three points (the start, about a third in, and near the end) in the installed VLC, several at a time, and checks that VLC used the plugin and that the first picture it displayed is exactly the frame `stlr_render` draws at that time.
+`python integrations/vlc/test_vlc.py file.stlr ...` plays each file from three points (the start, about a third in, and near the end) in the installed VLC, several at a time, and checks that VLC used the plugin and that the first picture it displayed is exactly the frame `stlr_render` draws at that time. It also checks track timing: a file whose audio starts 2 s in is converted by VLC from 0, 1 and 3 s, and the audio must begin 2, 1 and 0 s after the video. Subtitle timing uses the same code but is not checked automatically, because VLC's converter drops text subtitles; neither are the default track choice or sync over a long play.
 
-Checked on 4 December 2026 with VLC 3.0.24 on Windows 11: 24 of 24 passed (8 files from 12 seconds to 30 minutes, including a 1080×1920 zoom, photos, fast cuts and a seek to 29:52). In a full play of a 12-second zoom, every picture VLC displayed was an exact frame, in order. Converting through VLC (`--sout "#transcode..."`) gives the right audio, and the right pictures while they move, but VLC's converter squeezes the still stretches together; plain playback is not affected.
+Checked on 4 December 2026 with VLC 3.0.24 on Windows 11: 24 of 24 passed (8 files from 12 seconds to 30 minutes, including a 1080×1920 zoom, photos, fast cuts and a seek to 29:52), and the 3 track-timing checks passed. With `player/tests/fixtures/fades.stlr` (a fade on every frame), a start partway in sometimes shows the next frame first, 1/30 s late: VLC drops a first picture it judges late. The plugin before these changes did the same. In a full play of a 12-second zoom, every picture VLC displayed was an exact frame, in order. Converting through VLC (`--sout "#transcode..."`) gives the right audio, and the right pictures while they move, but VLC's converter squeezes the still stretches together; plain playback is not affected.
 
 ## Limits
 
 - VLC 3.0 on Windows only, so far. Linux and macOS need the same file built with their compiler against the VLC development headers (`libvlccore-dev` on Debian and Ubuntu).
 - The plugin draws frames on the CPU; a 1080p frame is 8 MB, sent only when something changes.
+- Each audio and subtitle track is read into memory whole when the file opens (a 1-hour AAC narration at 128 kbit/s is about 58 MB). VLC then plays it with its own demuxer. Reading tracks in pieces is not built yet.
+- Every track is offered, at the time its `start` says. The file's default track of each type is given VLC's higher priority, so VLC picks it first (not checked automatically); VLC's track menus switch between them.

@@ -10,7 +10,7 @@ Lectures, tutorials, explainers, slideshows and podcasts with artwork are mostly
 
 Each MP4 is made from the STLR file's frames and carries the same audio bytes, so only the way the pictures are stored differs. Measured on 3 December 2026 with the Rust encoder and `stlr to-mp4` ([how, and all the numbers](docs/BENCHMARKS.md)).
 
-| Video | STLR | Best-tuned MP4 | Pictures alone |
+| Video | STLR | Tuned MP4 | Pictures alone |
 |---|---|---|---|
 | Explainer, 3.3 min, diagrams with zoom and pan | **2.5 MB** | 20.0 MB | 31× smaller |
 | Recorded lecture, 5.7 min, 20 slides | **3.7 MB** | 5.3 MB | 5.8× smaller |
@@ -22,8 +22,8 @@ Slides, screenshots and diagrams come out pixel for pixel the same as the source
 
 ## Why use it
 
-- **Smaller files.** See above. When a video keeps showing new pictures or cutting back to earlier ones, the space saved grows with length (with one still picture for minutes on end, both files end up close to the audio's size): worked out from the measured costs, a 60-minute zoom-and-pan explainer is about 45 MB as STLR against 362 MB as a best-tuned MP4 ([longer videos](docs/BENCHMARKS.md#6-longer-videos)).
-- **Keep STLR, make MP4 when needed.** An MP4 made with `stlr to-mp4` has the same frames every time, so a library can store only the STLR files and export an MP4 for an upload, then delete it. The five videos above take 47 MB as STLR against 96 MB as best-tuned MP4s and 119 MB as typical exports. The cost is the export time: 25 seconds to under 4 minutes per video here. ([storage](docs/BENCHMARKS.md#8-storing-stlr-instead-of-mp4))
+- **Smaller files.** See above. When a video keeps showing new pictures or cutting back to earlier ones, the space saved grows with length (with one still picture for minutes on end, both files end up close to the audio's size): worked out from the measured costs, a 60-minute zoom-and-pan explainer is about 45 MB as STLR against 362 MB as a tuned MP4 ([longer videos](docs/BENCHMARKS.md#6-longer-videos)).
+- **Keep STLR, make MP4 when needed.** An MP4 made with `stlr to-mp4` has the same frames every time, so a library can store only the STLR files and export an MP4 for an upload, then delete it. The five videos above take 47 MB as STLR against 96 MB as tuned MP4s and 119 MB as typical exports. The cost is the export time: 25 seconds to under 4 minutes per video here. ([storage](docs/BENCHMARKS.md#8-storing-stlr-instead-of-mp4))
 - **Sharp text.** Slides and screenshots stay exact, so small text reads well on a phone.
 - **Fast to make and to change.** Building the file was 7 to 87 times faster than exporting the MP4, and fixing one slide changes one picture, not the whole video ([time](docs/BENCHMARKS.md#7-time-to-make-and-to-play)).
 - **Fast seeking.** Any moment can be drawn on its own: 11 to 96 ms per seek in the web player, against 210 to 244 ms for the MP4.

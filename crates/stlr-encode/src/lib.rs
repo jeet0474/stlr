@@ -420,7 +420,12 @@ impl Builder {
                 scenes: self.scenes.clone(),
             },
             tracks: self.tracks.clone(),
-            chapters: self.chapters.clone(),
+            chapters: {
+                // SPEC: sorted by time, whatever order they were added in
+                let mut c = self.chapters.clone();
+                c.sort_by(|a, b| a.t.total_cmp(&b.t));
+                c
+            },
             legacy: None,
         }
     }

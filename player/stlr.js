@@ -73,14 +73,19 @@ const stlr = (() => {
     for (let i = from; i < scenes.length && scenes[i][0] <= b; i++) scenes[i][2].forEach((id) => out.add(id));
     return out;
   }
-  function idsForFrame(t, first) {   // pictures the frame at t draws, including its cross-fade base (as draw() does)
+  // A cross-fade starts from the previous scene's last frame, which may itself be mid-fade. Like the Rust renderer,
+  // follow that chain back (with no depth limit: a file can chain thousands of fades) to a frame drawn on the
+  // background, or to the start frame kept from the last draw (`held`).
+  let held = { at: undefined, c: null };
+  function chainOf(f) {
+    const chain = [f];
+    for (let at = f.base.prev; at !== undefined && at !== held.at; at = chain[chain.length - 1].base.prev) chain.push(D.frame(at));
+    return chain;
+  }
+  function idsForFrame(t, first) {   // pictures the frame at t draws, including its cross-fade chain (as draw() does)
     const out = new Set();
-    let f = first || D.frame(t);
-    for (let depth = 0; ; depth++) {
-      f.draws.forEach((c) => c.type === 'picture' && out.add(c.id));
-      if (f.base.prev === undefined || depth >= 3) return out;
-      f = D.frame(f.base.prev);
-    }
+    for (const f of chainOf(first || D.frame(t))) f.draws.forEach((c) => c.type === 'picture' && out.add(c.id));
+    return out;
   }
   const isReady = (ids) => [...ids].every((id) => pics.get(id) && (pics.get(id).bmp || pics.get(id).failed));   // a broken picture is skipped
 
@@ -168,17 +173,33 @@ const stlr = (() => {
   }
 
   // ---- drawing: the decoder's draw list, as is ----
-  function draw(g, f, depth) {
+  function sized(i) {   // a spare canvas of the video's size (files differ in size)
     const [W, H] = D.timeline.visual.canvas;
-    g.globalAlpha = 1;
-    if (f.base.prev !== undefined && depth < 3) {   // cross-fade: start from the previous scene's last frame
-      if (!pool[depth]) pool[depth] = document.createElement('canvas');
-      if (pool[depth].width !== W || pool[depth].height !== H) { pool[depth].width = W; pool[depth].height = H; }   // files differ in size
-      draw(pool[depth].getContext('2d'), D.frame(f.base.prev), depth + 1);
-      g.drawImage(pool[depth], 0, 0);
-    } else {
-      g.fillStyle = f.base.bg ? rgb(f.base.bg) : D.timeline.visual.bg || '#000'; g.fillRect(0, 0, W, H);
+    if (!pool[i]) pool[i] = document.createElement('canvas');
+    if (pool[i].width !== W || pool[i].height !== H) { pool[i].width = W; pool[i].height = H; }
+    return pool[i];
+  }
+  function draw(g, f) {
+    const [W, H] = D.timeline.visual.canvas, chain = chainOf(f), first = chain[chain.length - 1];
+    // draw the chain oldest first on a spare canvas: each frame's base is the one before it, already there
+    const spare = chain.length > 1 ? sized(0) : null, work = spare ? spare.getContext('2d') : g;
+    work.globalAlpha = 1;
+    if (first.base.prev !== undefined) work.drawImage(held.c, 0, 0);
+    else { work.fillStyle = first.base.bg ? rgb(first.base.bg) : D.timeline.visual.bg || '#000'; work.fillRect(0, 0, W, H); }
+    if (chain.length > 1) {
+      let complete = true;
+      for (let i = chain.length - 1; i >= 1; i--) complete = paint(work, chain[i]) && complete;
+      if (complete) {   // keep the start frame only when every picture in it was drawn
+        const c = sized(held.c === pool[1] ? 2 : 1);
+        c.getContext('2d').drawImage(spare, 0, 0);
+        held = { at: f.base.prev, c };
+      }
+      g.globalAlpha = 1; g.drawImage(spare, 0, 0);
     }
+    paint(g, f);
+  }
+  function paint(g, f) {   // f's draws over what is on g; false if a picture was not loaded yet
+    let complete = true;
     for (const c of f.draws) {
       const [x, y, w, h] = c.dst;
       if (c.type === 'rect') {
@@ -187,12 +208,13 @@ const stlr = (() => {
         if (s) { g.lineWidth = s; g.strokeRect(x + s / 2, y + s / 2, w - s, h - s); } else g.fillRect(x, y, w, h);
       } else if (c.type === 'picture') {
         const p = pics.get(c.id), bmp = p && p.bmp, [sx, sy, sw, sh] = c.src;
-        if (!bmp) continue;
+        if (!bmp) { complete = complete && !!(p && p.failed); continue; }   // a broken picture stays skipped
         g.globalAlpha = c.opacity;
         g.drawImage(bmp, sx * bmp.width, sy * bmp.height, sw * bmp.width, sh * bmp.height, x, y, w, h);
         g.globalAlpha = 1;
       }
     }
+    return complete;
   }
   // ---- captions: drawn on top, toggled with CC / "c" ----
   let capsOn = false;
@@ -257,7 +279,7 @@ const stlr = (() => {
     if (force || sig !== lastSig) {
       lastSig = sig;
       const t0 = performance.now();
-      draw(g0, f, 0);
+      draw(g0, f);
       if (cue) drawCaption(g0, cue);
       stats.draws++; stats.lastDrawMs = +(performance.now() - t0).toFixed(1);
     }
@@ -361,7 +383,7 @@ const stlr = (() => {
       el.removeAttribute('src');
       if (el.load) el.load();
     }
-    track = null; cues = []; scenes = []; tracksLoading = null; uses = new Map(); stored = new Map(); storedBytes = 0;
+    track = null; cues = []; scenes = []; tracksLoading = null; held = { at: undefined, c: null }; uses = new Map(); stored = new Map(); storedBytes = 0;
   }
   function detach() {   // also during an open() that has not attached yet: its pictures and decoder go too
     playing = false; stalled = false; cancelAnimationFrame(raf);

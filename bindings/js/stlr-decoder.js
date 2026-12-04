@@ -30,6 +30,7 @@ const STLR = (() => {
         const { instance } = await WebAssembly.instantiate(bytes, {});
         return instance.exports;
       })();
+      ready.catch(() => { ready = null; });   // a failed load can be retried with other bytes
     }
     return ready;
   }

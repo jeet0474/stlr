@@ -25,6 +25,12 @@ In rough order of priority:
 | ffmpeg (phase 7) | A demuxer using the C library, so ffmpeg-based players (ffplay, mpv, OBS, Kodi) open `.stlr` files. Needs an ffmpeg build setup. |
 | VLC on Linux and macOS | The same plugin source built against `libvlccore-dev`; a CI job. |
 | Other players | A Media3/ExoPlayer extension (after Android), a GStreamer plugin, a Swift package, a `<stlr-video>` web element. |
+| Web player audio streaming | Over HTTP the audio track is downloaded whole before sound starts. Media Source Extensions would let it stream like the pictures. |
+| Track choice | The web player plays one audio and one subtitle track; a menu or API to pick another language. |
+| VLC tracks in pieces | The plugin reads each track into memory whole; a stream that reads it from the file on demand. |
+| Better near-duplicate choice | When two pictures are near-duplicates, the first one added is kept. Keeping the better one (larger, or lossless) would not depend on order. |
+| More CI | Browser tests in CI (Playwright with Chromium), a VLC build and test job, and release checks that install the built wheel, CLI archive and npm package in a clean environment. |
+| Broader benchmarks | More real material (decks, screenshots, photos), x264 at several quality settings, comparisons at equal quality, SSIM next to PSNR, samples at transitions, and slower machines and phones. |
 
 ## Not planned
 

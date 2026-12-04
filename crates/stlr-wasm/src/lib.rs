@@ -84,13 +84,24 @@ fn fail(msg: String) -> i32 {
 }
 
 /// Store `x` in a handle table (handle 0 is never valid).
+/// Store `x` in the first free slot (handle 0 is never used), so opening and closing files does not grow the table.
+// ponytail: no generation counter; the JS wrapper drops its handle on close, so a reused slot is not reached by a
+// stale one. Add generations if hosts call the raw exports directly.
 fn insert<T>(table: &Mutex<Vec<Option<T>>>, x: T) -> i32 {
     let mut t = lock(table);
     if t.is_empty() {
         t.push(None);
     }
-    t.push(Some(x));
-    t.len() as i32 - 1
+    match t.iter().skip(1).position(Option::is_none) {
+        Some(i) => {
+            t[i + 1] = Some(x);
+            i as i32 + 1
+        }
+        None => {
+            t.push(Some(x));
+            t.len() as i32 - 1
+        }
+    }
 }
 
 fn with<T>(h: u32, f: impl FnOnce(&mut Dec) -> T) -> Option<T> {

@@ -1,6 +1,6 @@
 //! Picture input, dedup signatures and output encoding (mozjpeg, libwebp).
 
-use stlr_decode::{decode_picture, resample, Filter, Picture};
+use stlr_decode::{check_picture_size, decode_picture, resample, Filter, Picture};
 use stlr_format::Kind;
 
 use crate::{hash64, Error, Input, Result};
@@ -108,9 +108,10 @@ pub(crate) fn orient(p: Picture, o: u16) -> Picture {
 pub(crate) fn load(input: &Input) -> Result<(Picture, Option<Kind>, u16)> {
     match input {
         Input::Pixels(p) => {
-            let ok =
-                matches!(p.channels, 3 | 4) && p.pixels.len() == (p.width * p.height * u32::from(p.channels)) as usize;
-            if !ok || p.width == 0 || p.height == 0 {
+            // the decoder's size limits first: after them width * height * channels cannot overflow
+            check_picture_size(p.width, p.height).map_err(Error::Picture)?;
+            let n = p.width as usize * p.height as usize * usize::from(p.channels);
+            if !matches!(p.channels, 3 | 4) || p.pixels.len() != n {
                 return Err(Error::Picture(
                     "pixels must be RGB or RGBA, width * height * channels bytes".into(),
                 ));
@@ -174,7 +175,8 @@ pub(crate) fn signature(p: &Picture) -> (u64, Picture) {
     (dhash, proxy)
 }
 
-/// True when two proxies differ by at most `NEAR_BLOCK_MAD` in every 8×8 block.
+/// True when two proxies differ by at most `NEAR_BLOCK_MAD` in every 8×8 block. Blocks at the right and bottom
+/// edges may be smaller; every pixel is in one block, so a small proxy is compared too.
 pub(crate) fn near_same(a: &Picture, b: &Picture) -> bool {
     if (a.width, a.height) != (b.width, b.height) {
         return false;
@@ -186,10 +188,12 @@ pub(crate) fn near_same(a: &Picture, b: &Picture) -> bool {
         .zip(b.pixels.chunks_exact(4))
         .map(|(x, y)| x.iter().zip(y).map(|(p, q)| f64::from(p.abs_diff(*q))).sum::<f64>() / 4.0)
         .collect();
-    (0..h / 8).all(|by| {
-        (0..w / 8).all(|bx| {
-            let sum: f64 = (0..64).map(|k| d[(by * 8 + k / 8) * w + bx * 8 + k % 8]).sum();
-            sum / 64.0 <= NEAR_BLOCK_MAD
+    (0..h.div_ceil(8)).all(|by| {
+        (0..w.div_ceil(8)).all(|bx| {
+            let (ys, xs) = (by * 8..(by * 8 + 8).min(h), bx * 8..(bx * 8 + 8).min(w));
+            let n = (ys.len() * xs.len()) as f64;
+            let sum: f64 = ys.flat_map(|y| d[y * w + xs.start..y * w + xs.end].iter()).sum();
+            sum / n <= NEAR_BLOCK_MAD
         })
     })
 }
