@@ -25,6 +25,9 @@ function diff(a, b, at = '') {
 (async () => {
   let failed = 0, checks = 0;
   const check = (name, d) => { checks++; if (d) { failed++; console.log(`FAIL ${name}: ${d}`); } };
+  // a failed load is not cached: the next call can still load the module
+  const bad = await STLR.load(new Uint8Array([0, 1, 2, 3])).then(() => 'bad bytes loaded', () => null);
+  check('load retry', bad || (await STLR.load().then(() => null, (e) => `retry failed: ${e.message}`)));
   const valid = path.join(root, 'valid');
   for (const f of fs.readdirSync(valid).filter((f) => f.endsWith('.json')).sort()) {
     const name = f.slice(0, -5), want = JSON.parse(fs.readFileSync(path.join(valid, f), 'utf8'));

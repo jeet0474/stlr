@@ -33,14 +33,14 @@ vlc_module_begin()
     add_shortcut("stlr")
 vlc_module_end()
 
-#define MAX_SUB 8
-
 typedef struct sub_t {         /* one stored track played through a nested VLC demuxer */
     es_out_t out;              /* wrapper handed to the nested demuxer; must stay first */
     demux_t *parent;
     demux_t *demux;
     uint8_t *buf;              /* the track's bytes, freed here: the plugin and VLC may use different C runtimes */
-    int64_t pcr;               /* last clock the nested demuxer reported, VLC_TS_INVALID before the first */
+    int64_t pcr;               /* last clock the nested demuxer reported (presentation time), VLC_TS_INVALID before */
+    int64_t start;             /* the track's `start`: presentation time of its time 0, in microseconds */
+    bool is_default;
     bool eof;
 } sub_t;
 
@@ -54,7 +54,7 @@ struct demux_sys_t {
     bool video_done;
     int64_t pcr;               /* the shared clock last set, VLC_TS_INVALID before the first */
     int64_t drop_before;       /* after a seek: stored-track blocks ending before this are dropped */
-    sub_t *subs[MAX_SUB];
+    sub_t **subs;              /* every audio and subtitle track: the format sets no limit */
     int sub_count;
 };
 
@@ -75,14 +75,27 @@ static int read_at(void *ctx, uint64_t offset, uint8_t *buf, size_t len) {
 
 static es_out_id_t *sub_add(es_out_t *o, const es_format_t *f) {
     sub_t *t = (sub_t *)o;
-    return es_out_Add(t->parent->out, f);
+    es_format_t g;
+    es_format_Copy(&g, f);
+    /* the file's default track of each type is the one VLC selects first */
+    g.i_priority = t->is_default ? ES_PRIORITY_SELECTABLE_MIN + 1 : ES_PRIORITY_SELECTABLE_MIN;
+    es_out_id_t *id = es_out_Add(t->parent->out, &g);
+    es_format_Clean(&g);
+    return id;
+}
+static int64_t shifted(const sub_t *t, int64_t ts) {   /* track time to presentation time */
+    return ts == VLC_TS_INVALID ? ts : ts + t->start;
 }
 static int sub_send(es_out_t *o, es_out_id_t *id, block_t *b) {
     sub_t *t = (sub_t *)o;
     /* after a seek, VLC's demuxers may restart a little early (mp4 restarts at a chunk boundary): drop what ends
      * before the seek point. A subtitle still on screen ends later and is kept. */
+    b->i_pts = shifted(t, b->i_pts);
+    b->i_dts = shifted(t, b->i_dts);
+    /* this also drops what a negative `start` puts before the presentation begins */
     int64_t from = t->parent->p_sys->drop_before;
-    if (b->i_pts != VLC_TS_INVALID && b->i_pts + b->i_length < from) {
+    int64_t ts = b->i_pts != VLC_TS_INVALID ? b->i_pts : b->i_dts;   /* a block may carry only its decode time */
+    if (ts != VLC_TS_INVALID && ts + b->i_length < from) {
         block_Release(b);
         return VLC_SUCCESS;
     }
@@ -96,11 +109,11 @@ static int sub_control(es_out_t *o, int q, va_list ap) {
     sub_t *t = (sub_t *)o;
     switch (q) {
     case ES_OUT_SET_PCR:                  /* kept; the parent sets the shared clock */
-        t->pcr = va_arg(ap, int64_t);
+        t->pcr = shifted(t, va_arg(ap, int64_t));
         return VLC_SUCCESS;
     case ES_OUT_SET_GROUP_PCR:
         (void)va_arg(ap, int);
-        t->pcr = va_arg(ap, int64_t);
+        t->pcr = shifted(t, va_arg(ap, int64_t));
         return VLC_SUCCESS;
     case ES_OUT_RESET_PCR:
         t->pcr = VLC_TS_INVALID;
@@ -113,8 +126,12 @@ static int sub_control(es_out_t *o, int q, va_list ap) {
 static void open_track(demux_t *d, const stlr_track *tr) {
     demux_sys_t *s = d->p_sys;
     size_t len = 0;
-    if (s->sub_count == MAX_SUB || stlr_entry_read(s->dec, tr->id, NULL, 0, &len, NULL) != 0 || len == 0)
+    if (stlr_entry_read(s->dec, tr->id, NULL, 0, &len, NULL) != 0 || len == 0)
         return;
+    sub_t **more = realloc(s->subs, (s->sub_count + 1) * sizeof(*more));
+    if (!more)
+        return;
+    s->subs = more;
     uint8_t *buf = malloc(len);
     if (!buf)
         return;
@@ -139,6 +156,8 @@ static void open_track(demux_t *d, const stlr_track *tr) {
     t->out.pf_control = sub_control;
     t->parent = d;
     t->pcr = VLC_TS_INVALID;
+    t->start = (int64_t)(tr->start * CLOCK_FREQ);
+    t->is_default = tr->is_default != 0;
     const char *mod = strstr(tr->mime, "vtt") ? "webvtt" : strstr(tr->mime, "subrip") ? "subtitle" : "any";
     t->demux = demux_New(VLC_OBJECT(d), mod, "", mem, &t->out);
     if (!t->demux) {
@@ -149,6 +168,8 @@ static void open_track(demux_t *d, const stlr_track *tr) {
         return;
     }
     t->buf = buf;
+    if (t->start < 0)   /* the track's first -start seconds come before the presentation: skip them */
+        demux_Control(t->demux, DEMUX_SET_TIME, -t->start, true);
     s->subs[s->sub_count++] = t;
 }
 
@@ -226,7 +247,8 @@ static void seek_to(demux_t *d, int64_t us) {
     s->drop_before = VLC_TS_0 + us;
     s->pcr = VLC_TS_INVALID;
     for (int i = 0; i < s->sub_count; i++) {
-        demux_Control(s->subs[i]->demux, DEMUX_SET_TIME, us, true);
+        int64_t in_track = us - s->subs[i]->start;   /* a track that starts later is read from its beginning */
+        demux_Control(s->subs[i]->demux, DEMUX_SET_TIME, in_track > 0 ? in_track : 0, true);
         s->subs[i]->pcr = VLC_TS_INVALID;
         s->subs[i]->eof = false;
     }
@@ -292,6 +314,7 @@ static int Open(vlc_object_t *obj) {
         return VLC_EGENERIC;
     }
     d->p_sys = s;
+    s->drop_before = VLC_TS_0;
     s->frame_bytes = (size_t)s->info.canvas_w * s->info.canvas_h * 4;
 
     es_format_t fmt;
@@ -312,6 +335,12 @@ static int Open(vlc_object_t *obj) {
     msg_Dbg(d, "STLR %ux%u, %.2f fps, %.1f s, %u scenes, %d stored tracks", s->info.canvas_w, s->info.canvas_h,
             s->info.fps, s->info.duration, s->info.scene_count, s->sub_count);
 
+    /* VLC reads once before it applies --start-time, so the tracks would send a block from their beginning first
+     * (a stream output keeps it). Start there now; VLC's own seek to the same time later changes nothing. */
+    float start = var_InheritFloat(d, "start-time");
+    if (start > 0)
+        seek_to(d, (int64_t)(start * CLOCK_FREQ));
+
     d->pf_demux = Demux;
     d->pf_control = Control;
     return VLC_SUCCESS;
@@ -325,6 +354,7 @@ static void Close(vlc_object_t *obj) {
         free(s->subs[i]->buf);
         free(s->subs[i]);
     }
+    free(s->subs);
     stlr_close(s->dec);
     free(s);
 }

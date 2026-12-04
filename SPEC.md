@@ -32,6 +32,8 @@ footer   12 bytes
 | 6 | 1 | flags | bit 0 = fast-start (INDX directly after the header, TIME first, entries in first-use order). Other bits 0. |
 | 7 | 1 | reserved | 0 |
 
+Writers MUST set the other flag bits and the reserved byte to 0. Readers MUST ignore them, so a later version can use them for hints that older readers may skip. A change that older readers cannot ignore needs a new version number.
+
 ### 1.2 Chunks
 
 Every chunk is `type (4 bytes) | length (u64) | payload (length bytes)`.
@@ -182,7 +184,7 @@ The header's tier tells players what picture sizes to expect relative to the can
 | 1 | up to 1× | 1080p |
 | 2 | up to 2× | 4K-class |
 
-The tier is a hint for players and tools; drawing is the same for every tier.
+The tier is a hint for players and tools; drawing is the same for every tier. Readers MUST accept any tier value, including ones not in this table, and draw the file the same way.
 
 ---
 

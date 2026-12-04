@@ -1,6 +1,6 @@
 # Use cases
 
-STLR fits videos made of **still pictures that stay on screen for a while, come back, or move slowly**. The more a picture is reused or moved, the more space STLR saves. The figures below come from [Benchmarks](BENCHMARKS.md) and compare against the best-tuned MP4.
+STLR fits videos made of **still pictures that stay on screen for a while, come back, or move slowly**. The more a picture is reused or moved, the more space STLR saves. The figures below come from [Benchmarks](BENCHMARKS.md) and compare against the tuned MP4.
 
 ## Good fit
 
@@ -14,7 +14,7 @@ STLR fits videos made of **still pictures that stay on screen for a while, come 
 | Product and social videos made from images | Fast cuts between a few product shots. Pictures 1.8 times smaller in the demo. |
 | Videos made by software (templates, scripts, AI tools) | The tool already has the pictures and the timing, so it can write STLR directly instead of rendering every frame. |
 | Slow or costly connections, offline learning | Smaller files: each picture is in the file once, however often it appears. |
-| Storing a video library | Keep the STLR files and export an MP4 only when a platform needs one. The five benchmark videos take half the space of best-tuned MP4s. |
+| Storing a video library | Keep the STLR files and export an MP4 only when a platform needs one. The five benchmark videos take half the space of tuned MP4s. |
 
 ## Weak fit
 
@@ -33,7 +33,7 @@ The figures come from [Benchmarks](BENCHMARKS.md); points without a figure follo
 
 **Where STLR is better**
 
-- **Smaller files, less data.** Pictures take 1.6 to 31 times less space than in a best-tuned MP4, so a viewer downloads less. A picture shown many times is downloaded once: the web player keeps up to 64 MB of the pictures it has read.
+- **Smaller files, less data.** Pictures take 1.6 to 31 times less space than in a tuned MP4, so a viewer downloads less. A picture shown many times is downloaded once: the web player keeps up to 64 MB of the pictures it has read.
 - **Text stays sharp.** Slides, screenshots and diagrams come out pixel for pixel the same as the source, so small text reads well on a phone. The MP4s lose some detail instead (41 to 44 dB against the source).
 - **Faster to make.** Building the file took 7 to 87 times less time than exporting the MP4, because no frame is encoded.
 - **Faster seeking.** Any moment can be drawn on its own, with no decoding from an earlier keyframe. In the web player, seeks took 11 to 96 ms against 210 to 244 ms for the MP4.

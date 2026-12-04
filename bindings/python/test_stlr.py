@@ -117,6 +117,13 @@ def main():
         b.picture((32, 16, 3, bytes(range(256)) * 6), 20, 20, 64, 32)
         tid = b.track(VTT, mime="text/vtt", lang="en", default=True)
         b.chapter(2, "Zoom")
+        for bad in ((32, 16, 3, bytes(10)), (32, 16, 3, bytes(32 * 16 * 3 + 1)), (32, 16, 2, bytes(32 * 16 * 2)), (0, 16, 3, b"")):
+            try:   # a short buffer would let the C side read past its end
+                b.picture(bad, 0, 0, 10, 10)
+            except stlr.StlrError:
+                pass
+            else:
+                raise AssertionError(f"pixels {bad[:3]} with {len(bad[3])} bytes accepted")
         built = b.to_bytes()
         try:
             b.scene(4, 5)

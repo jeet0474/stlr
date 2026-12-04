@@ -11,7 +11,7 @@ Measured on 3 December 2026 with the code in this repository: the Rust encoder (
 **The MP4 files.** `stlr to-mp4` draws every frame of the STLR file and gives them to ffmpeg, which encodes H.264 with x264 at CRF 23, a common default. It copies the same AAC bytes into the MP4 and turns the captions into an MP4 text track. So both files show the same frames and carry the same audio; only the way the pictures are stored differs. Two MP4s are made from each video:
 
 - **Typical**: a constant 30 frames per second, as most editors export.
-- **Best tuned**: a variable frame rate, where a still scene is one long frame. This is the smallest H.264 file for this kind of video, and the fairest comparison.
+- **Tuned**: x264 at CRF 23 with a variable frame rate, where a still scene is one long frame. It is the smallest of the H.264 settings tried here, not the smallest MP4 possible: other quality settings trade size against quality, and newer codecs are smaller (section 9).
 
 **Sizes.** The STLR picture size is the sum of the stored pictures. The MP4 video size is the sum of the video packets, read with ffprobe. The audio is counted separately, and a check stops the run if the audio in the two files differs by more than a few percent (it is the same bytes; only container overhead differs).
 
@@ -25,7 +25,7 @@ Measured on 3 December 2026 with the code in this repository: the Rust encoder (
 
 ![The same video as STLR and as MP4](images/1_same_video_stlr_vs_mp4.png)
 
-| Video | STLR | Best-tuned MP4 | Typical MP4 | STLR pictures | Best-tuned MP4 video | Audio (same in both) |
+| Video | STLR | Tuned MP4 | Typical MP4 | STLR pictures | Tuned MP4 video | Audio (same in both) |
 |---|---|---|---|---|---|---|
 | Recorded lecture, 5.7 min, 20 slides | **3.7 MB** | 5.3 MB (1.4×) | 8.2 MB (2.2×) | 0.34 MB | 1.9 MB (5.8×) | 3.3 MB |
 | Software tutorial, 5.7 min, 10 screenshots | **3.6 MB** | 4.8 MB (1.3×) | 8.7 MB (2.4×) | 0.27 MB | 1.5 MB (5.5×) | 3.3 MB |
@@ -35,15 +35,15 @@ Measured on 3 December 2026 with the code in this repository: the Rust encoder (
 
 The numbers in brackets say how many times larger the MP4 is than the STLR file.
 
-- **The pictures always take less space in STLR**: 1.6 to 31 times less than the best-tuned MP4's video stream.
-- **How much the whole file shrinks depends on the audio.** In the narrated lecture, tutorial and podcast, the voice is most of the file, so against a best-tuned MP4 the whole file is only 1.1 to 1.4 times smaller. Against a typical 30 fps export it is 2.2 to 3.4 times smaller.
+- **The pictures always take less space in STLR**: 1.6 to 31 times less than the tuned MP4's video stream.
+- **How much the whole file shrinks depends on the audio.** In the narrated lecture, tutorial and podcast, the voice is most of the file, so against a tuned MP4 the whole file is only 1.1 to 1.4 times smaller. Against a typical 30 fps export it is 2.2 to 3.4 times smaller.
 - **Motion over a reused picture gives the largest gain.** The explainer zooms and pans across 4 diagrams for 3.3 minutes. The MP4 encodes every one of those moving frames; STLR stores the 4 pictures and a few numbers per scene.
 
 ## 2. Quality
 
 ![Picture quality: STLR vs MP4](images/3_quality_vs_original.png)
 
-| Video | STLR | Best-tuned MP4 | Typical MP4 |
+| Video | STLR | Tuned MP4 | Typical MP4 |
 |---|---|---|---|
 | Recorded lecture | **exact** | 41.2 dB | 42.9 dB |
 | Software tutorial | **exact** | 43.8 dB | 43.4 dB |
@@ -59,7 +59,7 @@ In every video the STLR file is both smaller and closer to the original pictures
 
 A narrated lecture of 7.7 minutes with 48 scenes, showing between 4 and 48 different slides:
 
-| Different slides | STLR | Best-tuned MP4 | Typical MP4 |
+| Different slides | STLR | Tuned MP4 | Typical MP4 |
 |---|---|---|---|
 | 4 | 4.54 MB | 5.23 MB | 9.72 MB |
 | 8 | 4.61 MB | 5.82 MB | 9.64 MB |
@@ -73,9 +73,9 @@ Each extra slide adds about 18 KB to the STLR file. The MP4 hardly changes, beca
 
 ![Short demos](images/4_short_demos.png)
 
-Six clips of 10 to 16 seconds, each with narration, compared with the best-tuned MP4:
+Six clips of 10 to 16 seconds, each with narration, compared with the tuned MP4:
 
-| Demo | Picture uses / stored | STLR | Best-tuned MP4 | Pictures smaller by | Whole file smaller by |
+| Demo | Picture uses / stored | STLR | Tuned MP4 | Pictures smaller by | Whole file smaller by |
 |---|---|---|---|---|---|
 | Explainer zoom: 1 diagram, 5 scenes | 5 / 1 | 199 KB | 1,730 KB | 13.8× | 8.7× |
 | Storyboard animatic: 5 panels with pans | 5 / 5 | 837 KB | 1,657 KB | 2.1× | 2.0× |
@@ -96,7 +96,7 @@ The photo slideshow (18 photos, 40.0 MB of source files, none reused) written at
 | 1 | 1080p class | 28.9 MB |
 | 2 | 4K class | 40.0 MB (the photos, unchanged) |
 
-The best-tuned 1080p MP4 needs 56.3 MB of video for the same slideshow. At tier 1 each photo is kept larger than a 1080p screen (about 1.6 MB per photo), because the slow zooms need the extra pixels.
+The tuned 1080p MP4 needs 56.3 MB of video for the same slideshow. At tier 1 each photo is kept larger than a 1080p screen (about 1.6 MB per photo), because the slow zooms need the extra pixels.
 
 ## 6. Longer videos
 
@@ -109,7 +109,7 @@ The videos above are 3 to 11 minutes long, so the files are only a few MB. Longe
 
 That gives two bounds, and a real video sits between them:
 
-- **New pictures keep coming at the measured rate** (solid lines). STLR grows in step with the MP4, so the ratio stays where it was measured. A 60-minute lecture is about 39 MB as STLR and 56 MB as a best-tuned MP4.
+- **New pictures keep coming at the measured rate** (solid lines). STLR grows in step with the MP4, so the ratio stays where it was measured. A 60-minute lecture is about 39 MB as STLR and 56 MB as a tuned MP4.
 - **No new pictures, the video cuts back to the same ones** (dashed lines). The picture cost stays fixed while the MP4 keeps growing, so the ratio rises towards a ceiling. The ceiling is the MP4's size per minute divided by the audio's: about 10.4× for the explainer and 1.6× for the lecture.
 
 | Video | Ratio as measured | Ceiling with full reuse | Saved at 60 min | Saved at 120 min |
@@ -130,7 +130,7 @@ What this means:
 
 Three long videos were then encoded to check the model:
 
-| Check | STLR, predicted / measured | Best-tuned MP4, predicted / measured | Ratio, predicted / measured |
+| Check | STLR, predicted / measured | Tuned MP4, predicted / measured | Ratio, predicted / measured |
 |---|---|---|---|
 | Recorded lecture, 30 min, new slides keep coming | 19.8 / 19.9 MB | 28.6 / 29.1 MB | 1.44× / 1.46× |
 | Explainer, 20 min, new diagrams keep coming | 14.8 / 15.1 MB | 117.9 / 117.9 MB | 7.97× / 7.79× |
@@ -144,7 +144,7 @@ The lecture and explainer land within 2%. The podcast does not: when one card st
 
 Time was recorded in the same runs, on one laptop (Intel Core i5-12500H, 16 threads, 16 GB). "Make STLR" is `stlr build`, from start to the finished file; it may also include converting the narration to AAC the first time, so it is if anything too high. "Export MP4" is `stlr to-mp4`, which draws every frame and encodes it with x264. Any MP4 export has to do that work; STLR compresses each picture once and writes the timeline.
 
-| Video | Length | Make STLR | Export best-tuned MP4 | Export typical MP4 |
+| Video | Length | Make STLR | Export tuned MP4 | Export typical MP4 |
 |---|---|---|---|---|
 | Recorded lecture | 5.7 min | 3.4 s | 27 s (8×) | 47 s (14×) |
 | Software tutorial | 5.7 min | 3.4 s | 25 s (7×) | 49 s (14×) |
@@ -160,7 +160,7 @@ Time was recorded in the same runs, on one laptop (Intel Core i5-12500H, 16 thre
 
 An MP4 made from an STLR file with `stlr to-mp4` has the same frames every time. A video library can therefore keep only the STLR files and export an MP4 when a platform needs an upload, then delete it.
 
-| Video | Stored as STLR | Best-tuned MP4 | Typical MP4 | Time to export the best-tuned MP4 |
+| Video | Stored as STLR | Tuned MP4 | Typical MP4 | Time to export the tuned MP4 |
 |---|---|---|---|---|
 | Recorded lecture | 3.7 MB | 5.3 MB (31% less) | 8.2 MB (55% less) | 27 s |
 | Software tutorial | 3.6 MB | 4.8 MB (25% less) | 8.7 MB (58% less) | 25 s |
@@ -177,11 +177,11 @@ The percentages say how much less space the STLR file needs than that MP4.
 
 ## 9. Against HEVC and AV1
 
-The MP4s above use H.264, the codec every device plays. Newer codecs compress much better. Each video was also encoded as HEVC (x265, CRF 28) and AV1 (libaom, CRF 30, `cpu-used` 6), the usual "good quality" settings for each, from a near-lossless export of the same frames with the variable frame rate of the best-tuned MP4. The audio is the same in every file.
+The MP4s above use H.264, the codec every device plays. Newer codecs compress much better. Each video was also encoded as HEVC (x265, CRF 28) and AV1 (libaom, CRF 30, `cpu-used` 6), the usual "good quality" settings for each, from a near-lossless export of the same frames with the variable frame rate of the tuned MP4. The audio is the same in every file.
 
 Picture data and its quality against the original pictures:
 
-| Video | STLR pictures | H.264, best-tuned | HEVC (x265) | AV1 (libaom) |
+| Video | STLR pictures | H.264, tuned | HEVC (x265) | AV1 (libaom) |
 |---|---|---|---|---|
 | Recorded lecture | **0.34 MB**, exact | 1.95 MB, 41.2 dB | 1.48 MB, 40.0 dB | 1.32 MB, 42.6 dB |
 | Software tutorial | **0.27 MB**, exact | 1.47 MB, 43.8 dB | 0.70 MB, 38.8 dB | 0.29 MB, 43.9 dB |
@@ -191,7 +191,7 @@ Picture data and its quality against the original pictures:
 
 Whole files:
 
-| Video | STLR | H.264, best-tuned | HEVC | AV1 |
+| Video | STLR | H.264, tuned | HEVC | AV1 |
 |---|---|---|---|---|
 | Recorded lecture | **3.7 MB** | 5.3 MB | 4.8 MB | 4.7 MB |
 | Software tutorial | **3.6 MB** | 4.8 MB | 4.0 MB | **3.6 MB** |
@@ -206,7 +206,7 @@ Whole files:
 
 ## 10. Starting over a slow connection
 
-The web player was timed in Edge on two throttled connections, opening each file over HTTP: until the first frame is on screen, and until the video plays with its sound. The MP4s are the best-tuned ones, played by Edge's own `<video>`. Each value is the median of 3 runs (`player/tests/first_frame.py`, 4 December 2026).
+The web player was timed in Edge on two throttled connections, opening each file over HTTP: until the first frame is on screen, and until the video plays with its sound. The MP4s are the tuned ones, played by Edge's own `<video>`. Each value is the median of 3 runs (`player/tests/first_frame.py`, 4 December 2026).
 
 | Video | First frame, 4G | First frame, 3G | Plays, 4G | Plays, 3G |
 |---|---|---|---|---|

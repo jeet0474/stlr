@@ -86,7 +86,7 @@ jobs:
       - name: Web player (built by our encoder, played by the decoder)
         shell: bash
         run: |
-          for f in basic demo; do target/release/stlr build player/tests/fixtures/$f.json player/tests/fixtures/$f.stlr; done
+          for f in basic demo fades; do target/release/stlr build player/tests/fixtures/$f.json player/tests/fixtures/$f.stlr; done
           node player/tests/test_player.js
 
   fuzz:

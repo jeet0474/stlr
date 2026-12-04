@@ -36,7 +36,7 @@ stlr to-mp4 video.stlr video.mp4          # H.264 MP4, CRF 23, 30 fps grid
 stlr to-mp4 video.stlr video.mp4 --vfr    # variable frame rate: smallest MP4 for still-heavy video
 ```
 
-`to-mp4` draws each different frame once, on all CPU cores, and copies the audio into the MP4 unchanged. Subtitle tracks become MP4 text tracks with their language. Options: `--crf N`, `--threads N`, `--ffmpeg PATH`.
+`to-mp4` draws each different frame once, on all CPU cores, and copies the audio into the MP4 unchanged. Subtitle tracks become MP4 text tracks. Each track keeps its language, title and default flag. Options: `--crf N`, `--vfr`, `--profile high|main|baseline` (H.264 profile, default `high`), `--threads N`, `--ffmpeg PATH`. The H.264 level follows from the size and frame rate (4.0 for 1080p30, 5.1 for 4K30). Android lists only Baseline and Main as required decoders, so use `--profile main` for the widest playback on older phones.
 
 ## Rust
 

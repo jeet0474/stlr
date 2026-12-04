@@ -285,7 +285,11 @@ class Builder:
                        (1 if ease == "inout" else 0) | (2 if lossless else 0), 0)
         if isinstance(src, tuple):
             pw, ph, ch, px = src
-            self._check(self._lib.stlr_builder_pixels(self._b, C.byref(layer), bytes(px), pw, ph, ch))
+            px = bytes(px)
+            # the C call reads width * height * channels bytes; it cannot see how long this buffer is
+            if ch not in (3, 4) or pw <= 0 or ph <= 0 or len(px) != pw * ph * ch:
+                raise StlrError(1, f"pixels must be width * height * channels bytes with 3 or 4 channels, got {len(px)}")
+            self._check(self._lib.stlr_builder_pixels(self._b, C.byref(layer), px, pw, ph, ch))
             return
         data = bytes(src) if isinstance(src, (bytes, bytearray, memoryview)) else Path(src).read_bytes()
         self._check(self._lib.stlr_builder_picture(self._b, C.byref(layer), data, len(data)))

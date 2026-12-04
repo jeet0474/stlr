@@ -16,6 +16,11 @@ Then open `player/index.html` in a browser (it works straight from disk), and pi
 
 `.stlr` files are read in slices, never whole: opening reads the header, index and timeline, and pictures are decoded from just behind the playing position to a few seconds ahead, then released. A 100 MB file opens after reading about 64 KB.
 
+Limits:
+
+- **One audio and one subtitle track.** The player plays the file's default track of each type (or the first). A file may hold more, for other languages; choosing between them is not built yet.
+- **Audio over HTTP is downloaded whole** before the sound starts, while pictures stream. A local file plays its audio straight from the file. Streaming audio (through Media Source Extensions) is planned.
+
 ## Files
 
 | File | What it is |
@@ -39,7 +44,7 @@ To add STLR playback to your own page, load `stlr-core.js` and `stlr.js` after a
 The fixtures are project files (`tests/fixtures/*.json`) built with `stlr build`:
 
 ```sh
-for f in basic demo; do target/release/stlr build player/tests/fixtures/$f.json player/tests/fixtures/$f.stlr; done
+for f in basic demo fades; do target/release/stlr build player/tests/fixtures/$f.json player/tests/fixtures/$f.stlr; done
 node player/tests/test_player.js
 python player/tests/test_player_browser.py [files.stlr ...] [file.mp4]
 python player/tests/test_player_streaming.py

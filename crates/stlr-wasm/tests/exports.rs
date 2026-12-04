@@ -116,3 +116,24 @@ fn streaming_open_reads_only_what_it_needs() {
         stlr_close(h as u32);
     }
 }
+
+#[test]
+fn closed_handles_are_reused() {
+    let t: Timeline = serde_json::from_value(json!({"v": 2,
+        "visual": {"canvas": [8, 8], "fps": 10, "dur": 1, "scenes": []}}))
+    .unwrap();
+    let mut w = Writer::new(1);
+    w.timeline(&t).unwrap();
+    let file = w.to_bytes().unwrap();
+    // 500 opens and closes; other tests run alongside and hold a few handles, never hundreds
+    let most = (0..500)
+        .map(|_| {
+            let h = open(&file);
+            assert!(h > 0);
+            stlr_close(h as u32);
+            h
+        })
+        .max()
+        .unwrap();
+    assert!(most < 50, "handle table grew to {most}");
+}

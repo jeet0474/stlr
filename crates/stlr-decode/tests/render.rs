@@ -288,3 +288,24 @@ fn cache_bench() {
         );
     }
 }
+
+#[test]
+fn canvas_over_the_render_limit_is_an_error_not_an_allocation() {
+    let open = |side: u32| {
+        let t: Timeline = serde_json::from_value(json!({"v": 2,
+            "visual": {"canvas": [side, side], "fps": 10, "dur": 1, "scenes": []}}))
+        .unwrap();
+        let mut w = Writer::new(1);
+        w.timeline(&t).unwrap();
+        Decoder::open(Cursor::new(w.to_bytes().unwrap())).unwrap()
+    };
+    // 16384×16384 is a valid file (768 MiB as RGB): it opens, but the renderer refuses to draw it
+    let mut d = open(16384);
+    assert!(matches!(
+        Renderer::new().render(&mut d, 0.5),
+        Err(stlr_decode::Error::TooLarge(_))
+    ));
+    assert_eq!(d.runs_iter().count(), 1, "runs need no frames drawn");
+    let mut d = open(8192); // 192 MiB: inside the limit
+    assert_eq!(Renderer::new().render(&mut d, 0.5).unwrap().width, 8192);
+}

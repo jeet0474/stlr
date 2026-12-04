@@ -21,7 +21,8 @@ pub use stlr_format;
 mod render;
 #[cfg(feature = "render")]
 pub use render::{
-    decode_picture, resample, Filter, Picture, RenderStats, Renderer, Rgb, MAX_PICTURE_BYTES, MAX_PICTURE_SIDE,
+    check_picture_size, decode_picture, resample, Filter, Picture, RenderStats, Renderer, Rgb, MAX_CANVAS_BYTES,
+    MAX_PICTURE_BYTES, MAX_PICTURE_SIDE,
 };
 
 /// Timeline features this decoder can draw.
@@ -39,6 +40,8 @@ pub enum Error {
     WrongKind(u32),
     /// A picture could not be decoded (id, reason).
     Picture(u32, String),
+    /// The file is valid but too large for this decoder's limits, for example a canvas over `MAX_CANVAS_BYTES`.
+    TooLarge(String),
 }
 
 impl std::fmt::Display for Error {
@@ -48,6 +51,7 @@ impl std::fmt::Display for Error {
             Error::Unsupported(v) => write!(f, "file needs decoder features {v:?}; update the player"),
             Error::WrongKind(id) => write!(f, "entry {id} has the wrong kind for this call"),
             Error::Picture(id, e) => write!(f, "picture {id} cannot be decoded: {e}"),
+            Error::TooLarge(e) => write!(f, "{e}"),
         }
     }
 }
@@ -392,20 +396,31 @@ impl<S: Source> Decoder<S> {
         (v.dur * v.fps).round() as u64
     }
 
-    /// The whole video as runs of identical frames: render each run once and hold it.
+    /// The whole video as runs of identical frames: render each run once and hold it. A file may have up to 86.4
+    /// million frames (24 hours at 1000 fps), so prefer `runs_iter` when the runs need not be kept.
     pub fn runs(&self) -> Vec<Run> {
-        let fps = self.timeline().visual.fps;
-        let mut out: Vec<Run> = Vec::new();
-        let mut last = None;
-        for k in 0..self.frame_count() {
-            let sig = self.signature((k as f64 + 0.5) / fps);
-            match out.last_mut() {
-                Some(run) if last.as_ref() == Some(&sig) => run.count += 1,
-                _ => out.push(Run { first: k, count: 1 }),
+        self.runs_iter().collect()
+    }
+
+    /// The runs one by one, without keeping them.
+    pub fn runs_iter(&self) -> impl Iterator<Item = Run> + '_ {
+        let (fps, n) = (self.timeline().visual.fps, self.frame_count());
+        let sig = move |k: u64| self.signature((k as f64 + 0.5) / fps);
+        let mut k = 0;
+        std::iter::from_fn(move || {
+            if k >= n {
+                return None;
             }
-            last = Some(sig);
-        }
-        out
+            let (first, s) = (k, sig(k));
+            k += 1;
+            while k < n && sig(k) == s {
+                k += 1;
+            }
+            Some(Run {
+                first,
+                count: k - first,
+            })
+        })
     }
 
     /// The earliest time after `t` at which the frame may look different, or `None` if it stays the same until the end.

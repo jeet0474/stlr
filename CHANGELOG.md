@@ -20,9 +20,24 @@ The first release: the format, the reference decoder and encoder, and ways to us
 - VLC 3.0 plugin (`integrations/vlc`, Windows): plays `.stlr` files in VLC with their audio and subtitles, and seeks.
 - Web player: shows the first frame as soon as its own pictures arrive, then loads the rest; keeps the pictures it has read (up to 64 MB), so a picture that comes back is not fetched again.
 - `Renderer::stats()`: how many pictures were decoded and resized, to see what a cache budget costs.
+- `Decoder::runs_iter()`: the runs one at a time, without keeping them; `stlr info` uses it.
+- `stlr to-mp4 --profile high|main|baseline`; tracks keep their title and default flag in the MP4.
+- A renderer limit on canvas size (`MAX_CANVAS_BYTES`, 256 MiB as RGB, error `TooLarge`), and `check_picture_size`.
+
+### Changed
+
+- `stlr to-mp4` no longer fixes the H.264 level at 4.1: x264 picks it from the size and frame rate (4K30 needs 5.1).
+- SPEC: readers ignore unknown header flag bits, the reserved byte and unknown tier values.
 
 ### Fixed
 
 - A PNG whose palette is not whole RGB entries made the decoder panic (inside png 0.18.1, found by fuzzing); it is now refused with an error.
+- Python `Builder.picture` with raw pixels did not check the buffer length, so a short buffer let the C library read past its end.
+- Raw pixel input skipped the decoder's size limits, and `width * height * channels` could overflow.
+- Near-duplicate detection ignored pictures under 8 pixels on a side and the right and bottom edges, so different pictures could be stored as one.
+- Chapters are stored sorted by time, as SPEC requires, whatever order they were added in.
+- Web player: cross-fade chains deeper than 3 were drawn from the background; they now match the Rust renderer.
+- WebAssembly: closed decoder handles are reused; a failed `STLR.load()` can be retried.
+- VLC plugin: tracks now play at their `start` time; more than 8 tracks are no longer dropped; after `--start-time`, no audio from before the start point gets through.
 
 [0.1.0]: https://github.com/jeet0474/stlr/releases/tag/v0.1.0

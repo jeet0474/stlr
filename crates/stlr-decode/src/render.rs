@@ -13,6 +13,10 @@ use crate::{Base, Decoder, Draw, Error, Frame, Result};
 pub const MAX_PICTURE_SIDE: u32 = 16384;
 /// Largest decoded picture accepted, in RGBA bytes (SPEC 1.5).
 pub const MAX_PICTURE_BYTES: u64 = 64 << 20;
+/// Largest canvas the renderer draws, as RGB bytes: 256 MiB, room for 8K (7680×4320 is 95 MiB). The format allows
+/// 16384×16384 (768 MiB), and the renderer holds up to three frames, so a larger canvas is refused rather than drawn.
+// ponytail: one fixed limit; make it a Renderer setting when a host needs larger canvases.
+pub const MAX_CANVAS_BYTES: u64 = 256 << 20;
 
 /// A decoded picture: 3 (RGB) or 4 (RGBA, straight alpha) bytes per pixel, rows top to bottom.
 #[derive(Clone, Debug, PartialEq)]
@@ -27,7 +31,9 @@ pub struct Picture {
     pub pixels: Vec<u8>,
 }
 
-fn check(w: u32, h: u32) -> std::result::Result<(), String> {
+/// Whether a picture of this size may be decoded: both sides 1 to `MAX_PICTURE_SIDE`, and at most
+/// `MAX_PICTURE_BYTES` as RGBA. The encoder applies the same check to pixels it is given.
+pub fn check_picture_size(w: u32, h: u32) -> std::result::Result<(), String> {
     if w == 0
         || h == 0
         || w > MAX_PICTURE_SIDE
@@ -59,7 +65,7 @@ pub fn decode_picture(kind: Kind, data: &[u8]) -> std::result::Result<Picture, S
             d.read_info().map_err(|e| e.to_string())?;
             let info = d.info().ok_or("jpeg without a frame header")?;
             let (w, h) = (u32::from(info.width), u32::from(info.height));
-            check(w, h)?;
+            check_picture_size(w, h)?;
             let px = d.decode().map_err(|e| e.to_string())?;
             let pixels = match info.pixel_format {
                 jpeg_decoder::PixelFormat::RGB24 => px,
@@ -85,7 +91,7 @@ pub fn decode_picture(kind: Kind, data: &[u8]) -> std::result::Result<Picture, S
             d.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
             let mut r = d.read_info().map_err(|e| e.to_string())?;
             let (w, h) = (r.info().width, r.info().height);
-            check(w, h)?;
+            check_picture_size(w, h)?;
             // png 0.18.1 panics while expanding a palette that is not whole RGB entries (found by fuzzing). Fixed
             // upstream in image-rs/image-png#682, not released yet (#721); remove this once a png release has the fix.
             if r.info()
@@ -115,7 +121,7 @@ pub fn decode_picture(kind: Kind, data: &[u8]) -> std::result::Result<Picture, S
         Kind::WEBP => {
             let mut d = image_webp::WebPDecoder::new(Cursor::new(data)).map_err(|e| e.to_string())?;
             let (w, h) = d.dimensions();
-            check(w, h)?;
+            check_picture_size(w, h)?;
             let channels = if d.has_alpha() { 4 } else { 3 };
             let mut buf = vec![0; d.output_buffer_size().ok_or("webp too large")?];
             d.read_image(&mut buf).map_err(|e| e.to_string())?;
@@ -548,6 +554,12 @@ impl Renderer {
     /// The finished RGB frame at time `t`.
     pub fn render<S: Source>(&mut self, dec: &mut Decoder<S>, t: f64) -> Result<Rgb> {
         let [w, h] = dec.timeline().visual.canvas;
+        if u64::from(w) * u64::from(h) * 3 > MAX_CANVAS_BYTES {
+            return Err(Error::TooLarge(format!(
+                "canvas {w}x{h} is over the renderer's limit of {} MiB",
+                MAX_CANVAS_BYTES >> 20
+            )));
+        }
         // A cross-fade starts from the previous scene's last frame, which may itself be mid-fade. Follow that chain
         // back to a frame drawn on the background (in a loop: a file can chain thousands of fades), then draw forward.
         let frame = dec.frame_at(t);

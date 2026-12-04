@@ -3,7 +3,7 @@
 //!   stlr build  PROJECT.json OUT.stlr [-v]
 //!   stlr info   FILE.stlr
 //!   stlr frame  FILE.stlr SECONDS OUT.png
-//!   stlr to-mp4 FILE.stlr OUT.mp4 [--crf 23] [--vfr] [--threads N] [--ffmpeg PATH]
+//!   stlr to-mp4 FILE.stlr OUT.mp4 [--crf 23] [--vfr] [--profile high|main|baseline] [--threads N] [--ffmpeg PATH]
 //!
 //! `to-mp4` draws every distinct frame once (on all cores), pipes raw frames into ffmpeg (H.264), and copies audio
 //! tracks unchanged. Subtitle tracks become MP4 text tracks.
@@ -25,7 +25,7 @@ const USAGE: &str = "usage:
   stlr build  PROJECT.json OUT.stlr [-v]  (format: docs/PROJECT.md; -v logs what each step costs)
   stlr info   FILE.stlr
   stlr frame  FILE.stlr SECONDS OUT.png
-  stlr to-mp4 FILE.stlr OUT.mp4 [--crf 23] [--vfr] [--threads N] [--ffmpeg PATH]";
+  stlr to-mp4 FILE.stlr OUT.mp4 [--crf 23] [--vfr] [--profile high|main|baseline] [--threads N] [--ffmpeg PATH]";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -77,7 +77,7 @@ fn info(path: &str) -> Res<()> {
         t.visual.fps,
         t.visual.dur,
         t.visual.scenes.len(),
-        d.runs().len(),
+        d.runs_iter().count(),
         d.frame_count()
     );
     for e in r.entries() {
@@ -196,15 +196,11 @@ fn track_inputs(d: &mut FileDecoder, dir: &Path) -> Res<(Vec<String>, Vec<String
         inputs.extend(["-i".into(), file.display().to_string()]);
         if tr.kind == "audio" {
             maps.extend(["-map".into(), format!("{n}:a")]);
-            if let Some(l) = &tr.lang {
-                meta.extend([format!("-metadata:s:a:{auds}"), format!("language={}", mp4_lang(l))]);
-            }
+            meta.extend(stream_meta(&format!("a:{auds}"), tr));
             auds += 1;
         } else {
             maps.extend(["-map".into(), format!("{n}:s")]);
-            if let Some(l) = &tr.lang {
-                meta.extend([format!("-metadata:s:s:{subs}"), format!("language={}", mp4_lang(l))]);
-            }
+            meta.extend(stream_meta(&format!("s:{subs}"), tr));
             subs += 1;
         }
         n += 1;
@@ -234,14 +230,30 @@ fn track_inputs(d: &mut FileDecoder, dir: &Path) -> Res<(Vec<String>, Vec<String
     Ok((inputs, maps, codecs))
 }
 
+/// Language, title and the default flag of one output stream (`spec` like "a:0").
+fn stream_meta(spec: &str, tr: &stlr_decode::stlr_format::Track) -> Vec<String> {
+    let mut m = vec![
+        format!("-disposition:{spec}"),
+        (if tr.default { "default" } else { "0" }).into(),
+    ];
+    if let Some(l) = &tr.lang {
+        m.extend([format!("-metadata:s:{spec}"), format!("language={}", mp4_lang(l))]);
+    }
+    if let Some(t) = &tr.title {
+        m.extend([format!("-metadata:s:{spec}"), format!("title={t}")]);
+    }
+    m
+}
+
 fn to_mp4(path: &str, out: &str, opts: &[String]) -> Res<()> {
-    let (mut crf, mut vfr, mut threads) = (23u32, false, 0usize);
+    let (mut crf, mut vfr, mut threads, mut profile) = (23u32, false, 0usize, "high".to_string());
     let mut ffmpeg = std::env::var("FFMPEG_PATH").unwrap_or_else(|_| "ffmpeg".into());
     let mut it = opts.iter();
     while let Some(o) = it.next() {
         match o.as_str() {
             "--crf" => crf = it.next().ok_or("--crf needs a value")?.parse()?,
             "--vfr" => vfr = true,
+            "--profile" => profile = it.next().ok_or("--profile needs high, main or baseline")?.clone(),
             "--threads" => threads = it.next().ok_or("--threads needs a value")?.parse()?,
             "--ffmpeg" => ffmpeg = it.next().ok_or("--ffmpeg needs a path")?.clone(),
             _ => return Err(format!("unknown option {o}\n{USAGE}").into()),
@@ -290,9 +302,7 @@ fn to_mp4(path: &str, out: &str, opts: &[String]) -> Res<()> {
         "-preset",
         "medium",
         "-profile:v",
-        "high",
-        "-level:v",
-        "4.1",
+        &profile, // x264 picks the level from the size and frame rate (4K needs 5.1, not a fixed 4.1)
     ]);
     cmd.args(&codecs)
         .args(["-movflags", "+faststart", "-t", &format!("{:.3}", v.dur), out]);

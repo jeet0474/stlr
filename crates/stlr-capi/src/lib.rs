@@ -131,7 +131,7 @@ fn code(e: &Error) -> c_int {
             FormatError::BadTimeline(_) | FormatError::InvalidTimeline(_) | FormatError::TimelineTooLarge,
         ) => STLR_ERR_TIMELINE,
         Error::Format(FormatError::NoSuchEntry(_)) | Error::WrongKind(_) => STLR_ERR_NOT_FOUND,
-        Error::Unsupported(_) => STLR_ERR_UNSUPPORTED,
+        Error::Unsupported(_) | Error::TooLarge(_) => STLR_ERR_UNSUPPORTED,
         _ => STLR_ERR_FORMAT,
     }
 }

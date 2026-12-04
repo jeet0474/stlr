@@ -71,7 +71,7 @@ A player can use the library at three levels: get the pictures and draw them its
 
 ## Playing it anywhere
 
-- JPEG, PNG and WebP decode on Android 6 and later, in every current browser, and on every desktop system.
+- JPEG, PNG and WebP decode on Android 6 and later, in every current browser, and on every desktop system. This is about the picture formats: an Android player for STLR files is not built yet ([ROADMAP.md](ROADMAP.md)).
 - For apps that only play MP4, `stlr to-mp4` makes an MP4 from the same frames, with the same audio bytes.
 
 ## Making STLR files
