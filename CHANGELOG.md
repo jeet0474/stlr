@@ -34,6 +34,7 @@ The first release: the format, the reference decoder and encoder, and ways to us
 
 - A PNG whose palette is not whole RGB entries made the decoder panic (inside png 0.18.1, found by fuzzing); it is now refused with an error.
 - A rectangle with a huge outline width (for example 5.6e89) made the renderer's edge arithmetic overflow (found by fuzzing); it now clips like any rectangle reaching past the canvas.
+- Benchmark quality figures: PSNR was averaged frame by frame, so each pixel-exact frame counted as 99 dB. It is now worked out from the average error over all compared frames. STLR's photo slideshow is 42.0 dB, not 58.1 dB, and the real lectures' figure against the MP4 is 38.2 to 43.6 dB, not 42.7 to 45.7 dB; other figures moved by 0.2 dB at most. SSIM is now given next to PSNR ([docs/BENCHMARKS.md](docs/BENCHMARKS.md)).
 - Python `Builder.picture` with raw pixels did not check the buffer length, so a short buffer let the C library read past its end.
 - Raw pixel input skipped the decoder's size limits, and `width * height * channels` could overflow.
 - Near-duplicate detection ignored pictures under 8 pixels on a side and the right and bottom edges, so different pictures could be stored as one.

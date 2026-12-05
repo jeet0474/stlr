@@ -67,3 +67,5 @@ Build and test with `cargo test` (Rust 1.75 or newer); [Usage](docs/USAGE.md) ha
 ## Licence
 
 MIT, see [LICENSE](LICENSE). Anyone may implement the format, with no royalties.
+
+Codecs used next to it keep their own terms. `stlr to-mp4` runs your own ffmpeg to write H.264, and audio tracks are stored as they come (for example AAC); these codecs carry patent licences, as in any MP4. An FFmpeg built with x264 ([FFmpeg demuxer](integrations/ffmpeg/README.md)) is under the GPL.

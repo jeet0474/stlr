@@ -1,6 +1,6 @@
 # Benchmarks
 
-Measured on 3 December 2026 with the code in this repository: the Rust encoder (`stlr build`) and the MP4 exporter (`stlr to-mp4`). [All charts on one sheet](images/stlr_results_sheet.png).
+Measured on 3 December 2026, quality re-measured on 5 December 2026, with the code in this repository: the Rust encoder (`stlr build`) and the MP4 exporter (`stlr to-mp4`). [All charts on one sheet](images/stlr_results_sheet.png).
 
 ## How the numbers were made
 
@@ -15,11 +15,11 @@ Measured on 3 December 2026 with the code in this repository: the Rust encoder (
 
 **Sizes.** The STLR picture size is the sum of the stored pictures. The MP4 video size is the sum of the video packets, read with ffprobe. The audio is counted separately, and a check stops the run if the audio in the two files differs by more than a few percent (it is the same bytes; only container overhead differs).
 
-**Quality.** A reference copy of each video is built from the original pictures, kept lossless and at up to twice the screen size (tier 2, never larger than the source), and drawn by the Rust renderer. Up to 10 frames, from the middle of scenes spread over the video, are compared with the same frames from the STLR file and from each MP4 (decoded by ffmpeg). The score is PSNR in decibels: higher is closer to the original, about 37 dB and above looks the same to the eye, and "exact" means every pixel is identical.
+**Quality.** A reference copy of each video is built from the original pictures, kept lossless and at up to twice the screen size (tier 2, never larger than the source), and drawn by the Rust renderer. Up to 10 frames, from the middle of scenes spread over the video, are compared with the same frames from the STLR file and from each MP4 (decoded by ffmpeg). Two scores are given. PSNR, in decibels, is worked out from the average error over all the compared frames: higher is closer to the original, about 37 dB and above looks the same to the eye, and "exact" means every pixel of every frame is identical. SSIM compares local structure, closer to how the eye judges: 1 means identical, and it is averaged over the frames.
 
 **The other tests.** The same steps are used for a lecture with 48 scenes and 4 to 48 different slides, for the photo slideshow at each tier, and for six short demos of about 10 seconds each.
 
-**Where it runs.** The script that makes the pictures, the narration and the measurements is in the project's `experiments` folder, outside this repository, together with its result files. It needs the Python prototype only to describe the videos, not to encode or measure them.
+**Where it runs.** The script that makes the pictures, the narration and the measurements is in the project's `experiments` folder, outside this repository, together with its result files. The five longer videos are still described through the Python prototype's interface; nothing is encoded or measured with it. The short demos are written as project JSON files and built with `stlr build`.
 
 ## 1. File size
 
@@ -43,13 +43,13 @@ The numbers in brackets say how many times larger the MP4 is than the STLR file.
 
 ![Picture quality: STLR vs MP4](images/3_quality_vs_original.png)
 
-| Video | STLR | Tuned MP4 | Typical MP4 |
+| Video | STLR (PSNR, SSIM) | Tuned MP4 | Typical MP4 |
 |---|---|---|---|
-| Recorded lecture | **exact** | 41.2 dB | 42.9 dB |
-| Software tutorial | **exact** | 43.8 dB | 43.4 dB |
-| Explainer | **exact** | 41.5 dB | 41.5 dB |
-| Photo slideshow | **58.1 dB** | 37.1 dB | 37.1 dB |
-| Video podcast | **42.6 dB** | 40.0 dB | 40.5 dB |
+| Recorded lecture | **exact** | 41.0 dB, 0.996 | 42.8 dB, 0.998 |
+| Software tutorial | **exact** | 43.8 dB, 0.998 | 43.4 dB, 0.998 |
+| Explainer | **exact** | 41.4 dB, 0.985 | 41.4 dB, 0.985 |
+| Photo slideshow | **42.0 dB, 0.971** | 37.1 dB, 0.926 | 37.1 dB, 0.926 |
+| Video podcast | **42.6 dB, 0.954** | 40.0 dB, 0.947 | 40.4 dB, 0.951 |
 
 In every video the STLR file is both smaller and closer to the original pictures. Slides, screenshots and diagrams are stored losslessly, so their frames are pixel for pixel the same as the source. Photos and the grainy podcast cards are stored as JPEG at quality 90, which is why those two are not exact.
 
@@ -73,13 +73,13 @@ Each extra slide adds about 18 KB to the STLR file. The MP4 hardly changes, beca
 
 ![Short demos](images/4_short_demos.png)
 
-Six clips of 10 to 16 seconds, each with narration, compared with the tuned MP4:
+Six clips of 9 to 16 seconds, each with narration, compared with the tuned MP4:
 
 | Demo | Picture uses / stored | STLR | Tuned MP4 | Pictures smaller by | Whole file smaller by |
 |---|---|---|---|---|---|
 | Explainer zoom: 1 diagram, 5 scenes | 5 / 1 | 199 KB | 1,730 KB | 13.8× | 8.7× |
 | Storyboard animatic: 5 panels with pans | 5 / 5 | 837 KB | 1,657 KB | 2.1× | 2.0× |
-| Product ad: fast cuts between 3 cards | 8 / 3 | 272 KB | 432 KB | 1.8× | 1.6× |
+| Product ad: fast cuts between 3 cards | 7 / 3 | 272 KB | 428 KB | 1.7× | 1.6× |
 | Lecture slides: the overview slide comes back | 5 / 4 | 275 KB | 369 KB | 1.6× | 1.3× |
 | Pace cuts: a cut every second | 10 / 4 | 639 KB | 948 KB | 1.5× | 1.5× |
 | Photo slideshow: 4 photos, none reused | 4 / 4 | 2,665 KB | 3,307 KB | 1.2× | 1.2× |
@@ -183,11 +183,11 @@ Picture data and its quality against the original pictures:
 
 | Video | STLR pictures | H.264, tuned | HEVC (x265) | AV1 (libaom) |
 |---|---|---|---|---|
-| Recorded lecture | **0.34 MB**, exact | 1.95 MB, 41.2 dB | 1.48 MB, 40.0 dB | 1.32 MB, 42.6 dB |
-| Software tutorial | **0.27 MB**, exact | 1.47 MB, 43.8 dB | 0.70 MB, 38.8 dB | 0.29 MB, 43.9 dB |
-| Explainer, zoom and pan | **0.58 MB**, exact | 17.92 MB, 41.5 dB | 4.92 MB, 40.9 dB | 3.70 MB, 42.0 dB |
-| Photo slideshow | 28.93 MB, 58.1 dB | 56.32 MB, 37.1 dB | 16.57 MB, 35.7 dB | **10.74 MB**, 37.5 dB |
-| Video podcast | 0.85 MB, 42.6 dB | 1.34 MB, 40.0 dB | 0.12 MB, 39.5 dB | **0.11 MB**, 39.8 dB |
+| Recorded lecture | **0.34 MB**, exact | 1.95 MB, 41.0 dB | 1.48 MB, 39.9 dB | 1.32 MB, 42.5 dB |
+| Software tutorial | **0.27 MB**, exact | 1.47 MB, 43.8 dB | 0.70 MB, 38.6 dB | 0.29 MB, 43.8 dB |
+| Explainer, zoom and pan | **0.58 MB**, exact | 17.92 MB, 41.4 dB | 4.92 MB, 40.8 dB | 3.70 MB, 42.0 dB |
+| Photo slideshow | 28.93 MB, 42.0 dB | 56.32 MB, 37.1 dB | 16.57 MB, 35.7 dB | **10.74 MB**, 37.5 dB |
+| Video podcast | 0.85 MB, 42.6 dB | 1.34 MB, 40.0 dB | 0.12 MB, 39.4 dB | **0.11 MB**, 39.7 dB |
 
 Whole files:
 
@@ -201,7 +201,7 @@ Whole files:
 
 - **Zoom and pan keep a clear lead.** The explainer's pictures are 6 to 9 times smaller than in HEVC or AV1, because every moving frame still has to be encoded.
 - **Slides keep a lead, and stay exact.** The lecture's pictures are about 4 times smaller than in AV1. For the tutorial AV1 comes close in size (0.29 MB against 0.27 MB), but its text is not exact.
-- **Photos and long still cards favour the new codecs on size.** AV1 stores the slideshow in 10.7 MB against STLR's 28.9 MB, and the podcast's cards in 0.11 MB against 0.85 MB. STLR keeps far more detail there (58.1 dB against 37.5 dB for the photos), so this is not the same quality; storing the photos at tier 0 (12.0 MB, section 5) brings the slideshow close to AV1's size.
+- **Photos and long still cards favour the new codecs on size.** AV1 stores the slideshow in 10.7 MB against STLR's 28.9 MB, and the podcast's cards in 0.11 MB against 0.85 MB. STLR keeps more detail there (42.0 against 37.5 dB for the photos, 42.6 against 39.7 dB for the podcast), so this is not the same quality; storing the photos at tier 0 (12.0 MB, section 5) brings the slideshow close to AV1's size.
 - **Reach.** H.264 plays everywhere; HEVC and AV1 do not play on every device, especially older ones.
 
 ## 10. Starting over a slow connection
@@ -230,11 +230,11 @@ The original slides and ink are not available, only MIT's MP4, so the STLR files
 - The pictures come from the MP4's decoded frames, so they keep its compression. A file made from the original slides would be sharper.
 - The audio is the MP4's own AAC stream and the subtitles are the course's `.srt` files, copied unchanged.
 
-| Segment | Length | Pictures | MIT's MP4 | STLR | MP4 video | STLR pictures | STLR against the MP4's frames (mean / lowest) |
+| Segment | Length | Pictures | MIT's MP4 | STLR | MP4 video | STLR pictures | STLR against the MP4's frames (all moments / lowest) |
 |---|---|---|---|---|---|---|---|
-| L01-02 | 5.6 min | 291 | 9.6 MB | **4.8 MB** (2.0×) | 6.4 MB | **1.9 MB** (3.4×) | 45.1 / 35.5 dB |
-| L02-02 | 9.0 min | 498 | 10.9 MB | **6.8 MB** (1.6×) | 5.9 MB | **2.1 MB** (2.7×) | 45.7 / 36.9 dB |
-| L03-02 | 8.0 min | 580 | 14.2 MB | **11.5 MB** (1.2×) | 9.8 MB | **7.4 MB** (1.3×) | 42.7 / 33.8 dB |
+| L01-02 | 5.6 min | 291 | 9.6 MB | **4.8 MB** (2.0×) | 6.4 MB | **1.9 MB** (3.4×) | 39.6 / 35.5 dB |
+| L02-02 | 9.0 min | 498 | 10.9 MB | **6.8 MB** (1.6×) | 5.9 MB | **2.1 MB** (2.7×) | 43.6 / 36.9 dB |
+| L03-02 | 8.0 min | 580 | 14.2 MB | **11.5 MB** (1.2×) | 9.8 MB | **7.4 MB** (1.3×) | 38.2 / 33.8 dB |
 
 The quality column compares STLR frames with the MP4's frames at 40 moments. The lowest values fall mid-stroke, where the STLR frame is up to half a second behind the ink.
 
@@ -255,11 +255,11 @@ Whole file and its quality:
 
 | Video | STLR | ZIP of originals | Animated WebP | AVIF sequence | VP9 |
 |---|---|---|---|---|---|
-| Recorded lecture | **3.67 MB**, exact | 4.23 MB, exact | 12.28 MB, 41.8 dB | 4.65 MB, 42.6 dB | 8.78 MB, 42.4 dB |
-| Software tutorial | **3.61 MB**, exact | 4.18 MB, exact | 5.12 MB, 42.6 dB | 3.63 MB, 43.9 dB | 6.14 MB, 43.4 dB |
-| Explainer, zoom and pan | 2.51 MB, exact | **2.46 MB**, exact | 214.45 MB, 42.4 dB | 5.65 MB, 42.0 dB | 9.19 MB, 41.2 dB |
-| Photo slideshow | 30.62 MB, 58.1 dB | 41.68 MB, exact | 891.30 MB, 36.1 dB | **12.45 MB**, 37.5 dB | 28.21 MB, 36.7 dB |
-| Video podcast | 7.03 MB, 42.6 dB | 16.98 MB, exact | 7.64 MB, 39.9 dB | **6.30 MB**, 39.8 dB | 6.61 MB, 40.0 dB |
+| Recorded lecture | **3.67 MB**, exact | 4.23 MB, exact | 12.28 MB, 41.8 dB | 4.65 MB, 42.5 dB | 8.78 MB, 42.4 dB |
+| Software tutorial | **3.61 MB**, exact | 4.18 MB, exact | 5.12 MB, 42.6 dB | 3.63 MB, 43.8 dB | 6.14 MB, 43.3 dB |
+| Explainer, zoom and pan | 2.51 MB, exact | **2.46 MB**, exact | 214.45 MB, 42.3 dB | 5.65 MB, 42.0 dB | 9.19 MB, 41.2 dB |
+| Photo slideshow | 30.62 MB, 42.0 dB | 41.68 MB, exact | 891.30 MB, 36.1 dB | **12.45 MB**, 37.5 dB | 28.21 MB, 36.6 dB |
+| Video podcast | 7.03 MB, 42.6 dB | 16.98 MB, exact | 7.64 MB, 39.9 dB | **6.30 MB**, 39.7 dB | 6.61 MB, 40.0 dB |
 
 Time to make (seconds; for the frame formats, the encode alone, from the near-lossless export):
 
@@ -273,7 +273,7 @@ Time to make (seconds; for the frame formats, the encode alone, from the near-lo
 
 - **A ZIP of the originals is exact but larger** where the originals are larger than the video needs: 2.5 MB photos for a 1080p slideshow, full-size PNG cards in the podcast. STLR stores each picture at the size its largest use needs. Where they are already that size (the explainer's four JPEGs), the two are the same size. A ZIP also needs its own player.
 - **Animated WebP stores every frame as a whole picture.** That is fine for stills but explodes when something moves: 214 MB for the explainer and 891 MB for the photo pans.
-- **AVIF and VP9 are smallest on the photos and the podcast, at lower quality:** AVIF 12.45 MB at 37.5 dB against STLR's 30.62 MB at 58.1 dB, and 39.8 against 42.6 dB on the podcast. They took 6 seconds to 11 minutes to encode (AVIF on the photos the longest) where STLR took 1.8 to 9.8 seconds. AVIF plays natively on Android 12 and later only, and neither image format holds the audio.
+- **AVIF and VP9 are smallest on the photos and the podcast, at lower quality:** AVIF 12.45 MB at 37.5 dB against STLR's 30.62 MB at 42.0 dB, and 39.7 against 42.6 dB on the podcast. They took 6 seconds to 11 minutes to encode (AVIF on the photos the longest) where STLR took 1.8 to 9.8 seconds. AVIF plays natively on Android 12 and later only, and neither image format holds the audio.
 
 ## Where STLR helps little
 

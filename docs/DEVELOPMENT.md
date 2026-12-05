@@ -69,6 +69,11 @@ The prototype wrote version 1 files. The decoder still reads them, converting th
 - A mistake in the first run was caught before publishing: two narration files with the same name ("lecture.wav" for a short demo and for the long lecture) shared one cache entry, so three long videos were measured with a few seconds of audio. The cache now keys by the whole path, and every case checks that the audio in the STLR file and in its MP4 match.
 - The charts now compute every caption from the data. Claims that had no measurement behind them were removed.
 
+## Quality figures corrected, demos on the Rust encoder (5 December 2026)
+
+- PSNR over several frames was the mean of each frame's PSNR, with a pixel-exact frame counted as 99 dB. In the photo slideshow 3 of the 10 compared frames are exact and the other 7 are 39 to 42 dB, which gave 58.1 dB. All benchmarks now work it out from the mean error over the frames (42.0 dB for the photos). Every size stayed the same; only STLR's photo slideshow and the real lectures changed by more than 0.2 dB. SSIM is reported next to PSNR.
+- The six short demos are now built with `stlr build` from project JSON files with relative paths, and exported with `stlr to-mp4`; they no longer use the prototype. Two of them ignored the narration's timing: the product ad now cuts inside each spoken line and ends on one card, and the pacing video's last cut lasts until the voice ends, where the last words used to run on after the last picture.
+
 ## VLC plugin, newer codecs, slow connections (4 December 2026)
 
 - VLC plugin (`integrations/vlc`), checked with VLC 3.0.24 on Windows 11: VLC chose the plugin for every file, and the first picture it displayed after opening or seeking was pixel for pixel the frame `stlr_render` draws (24 of 24 cases, 8 files run in parallel). In a full play of a 12-second zoom, all pictures VLC displayed were exact frames, in order. Bugs found on the way: a buffer freed across two C runtimes (the plugin's and VLC's), and stored-track blocks from before a seek point after seeking.

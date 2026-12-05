@@ -30,7 +30,7 @@ In rough order of priority:
 | VLC tracks in pieces | The plugin reads each track into memory whole; a stream that reads it from the file on demand. |
 | Better near-duplicate choice | When two pictures are near-duplicates, the first one added is kept. Keeping the better one (larger, or lossless) would not depend on order. |
 | More CI | Browser tests in CI (Playwright with Chromium), a VLC build and test job, and release checks that install the built wheel, CLI archive and npm package in a clean environment. |
-| Broader benchmarks | More real material (decks, screenshots, photos), x264 at several quality settings, comparisons at equal quality, SSIM next to PSNR, samples at transitions, and slower machines and phones. |
+| Broader benchmarks | More real material (decks, screenshots, photos), x264 at several quality settings, comparisons at equal quality, samples at transitions, and slower machines and phones. |
 
 ## Not planned
 
