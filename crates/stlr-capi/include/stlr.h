@@ -13,7 +13,8 @@
 extern "C" {
 #endif
 
-#define STLR_API_VERSION 3   /* 2: stlr_limits, stlr_open_*_ex; 3: the encoder (stlr_builder_*) */
+#define STLR_API_VERSION 4   /* 2: stlr_limits, stlr_open_*_ex; 3: the encoder (stlr_builder_*); 4: thread counts
+                                 (stlr_builder_threads, stlr_build_project_ex, stlr_render_threads) */
 
 typedef struct stlr_decoder stlr_decoder;
 
@@ -125,6 +126,9 @@ int stlr_runs(const stlr_decoder *d, stlr_run *runs, size_t cap, size_t *count);
 /* L3: draw the finished frame at time t as RGBA (alpha 255), canvas_h rows of stride bytes (stride >= canvas_w * 4).
  * Decoded pictures are cached inside the decoder. */
 int stlr_render(stlr_decoder *d, double t, uint8_t *rgba, size_t stride);
+/* Threads stlr_render uses to resize pictures: 0 = half the cores (the default). Set 1 when you render on several
+ * threads yourself. API version 4. */
+int stlr_render_threads(stlr_decoder *d, uint32_t threads);
 
 /* ---------------------------------------------------------------- encoder (API version 3)
  * Build a file: stlr_builder_new, then per scene stlr_builder_scene followed by its layers (bottom first), plus
@@ -152,6 +156,8 @@ void stlr_builder_free(stlr_builder *b);
 /* Message for the last failure on this builder ("" if none). */
 const char *stlr_builder_error(const stlr_builder *b);
 int stlr_builder_background(stlr_builder *b, uint32_t rgb);   /* 0xRRGGBB, default black */
+/* Threads used to read and encode the pictures: 0 = half the cores (the default). API version 4. */
+int stlr_builder_threads(stlr_builder *b, uint32_t threads);
 /* Start a scene from t0 to t1 seconds; the layers added next belong to it. */
 int stlr_builder_scene(stlr_builder *b, double t0, double t1);
 /* A picture layer from a JPEG, PNG or WebP file's bytes (copied). */
@@ -167,7 +173,7 @@ int stlr_builder_rect(stlr_builder *b, double x, double y, double w, double h, u
 int stlr_builder_track(stlr_builder *b, const char *mime, const char *lang, const char *title, double start,
                        int is_default, const uint8_t *data, size_t len, uint32_t *id);
 int stlr_builder_chapter(stlr_builder *b, double t, const char *title);
-/* Encode the pictures (on all cores) and return the file in *data / *len; free it with stlr_bytes_free. The
+/* Encode the pictures (on half the cores, or as set by stlr_builder_threads) and return the file in *data / *len; free it with stlr_bytes_free. The
  * builder is spent afterwards (free it with stlr_builder_free). */
 int stlr_builder_finish(stlr_builder *b, uint8_t **data, size_t *len);
 void stlr_bytes_free(uint8_t *data, size_t len);
@@ -175,6 +181,9 @@ void stlr_bytes_free(uint8_t *data, size_t len);
 /* Build out_path from a project file (docs/PROJECT.md), like `stlr build`. On failure a message is written to
  * err (err_len bytes, NUL-terminated) unless err is NULL. */
 int stlr_build_project(const char *project_path, const char *out_path, char *err, size_t err_len);
+/* The same on `threads` threads (0 = half the cores), like `stlr build --threads`. API version 4. */
+int stlr_build_project_ex(const char *project_path, const char *out_path, uint32_t threads, char *err,
+                          size_t err_len);
 
 #ifdef __cplusplus
 }

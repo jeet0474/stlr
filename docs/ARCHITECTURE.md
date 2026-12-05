@@ -91,7 +91,7 @@ All the encoder's work is on the pictures:
 - **The size it is shown at.** Each picture is stored at the size its largest use needs for the tier, including the deepest zoom, and never enlarged.
 - **A format per picture.** JPEG and WebP files that need no resizing are copied unchanged. Other pictures become lossless WebP when that is at most 1.5 times the size of a JPEG, otherwise JPEG at quality 90. Pictures with transparency, and pictures marked lossless, stay lossless.
 - **Fast-start order.** Pictures are written in the order they are first shown, after the index and timeline.
-- **Speed.** Pictures are decoded and compared on all cores, once per file, and encoded on all cores. Photos skip the lossless WebP attempt when a sample of rows shows it cannot win. `stlr build -v` logs what each step costs.
+- **Speed.** Pictures are decoded and compared once per file, and encoded, on several threads: half the cores unless `--threads`, `stlr_builder_threads` or `threads=` in Python says otherwise. Photos skip the lossless WebP attempt when a sample of rows shows it cannot win. `stlr build -v` logs what each step costs.
 
 Tracks are stored exactly as given (`add_track(track, bytes)`); the encoder never re-encodes audio. Convert audio before adding it if you need a different codec.
 

@@ -30,7 +30,7 @@ int main(int argc, char **argv) {
     fseek(f, 0, SEEK_END);
     uint64_t size = (uint64_t)ftell(f);
 
-    if (stlr_api_version() < 3) { fprintf(stderr, "library too old\n"); return 1; }
+    if (stlr_api_version() < 4) { fprintf(stderr, "library too old\n"); return 1; }
     int err = 0;
     stlr_limits limits = {0};
     limits.cache_bytes = 64u << 20;   /* other fields 0: defaults */
@@ -84,7 +84,7 @@ int main(int argc, char **argv) {
     stlr_layer zoom = still;
     zoom.crop1[0] = 0.25; zoom.crop1[1] = 0.25; zoom.crop1[2] = 0.5; zoom.crop1[3] = 0.5;
     zoom.flags = STLR_EASE_INOUT;
-    if (stlr_builder_scene(b, 0, 1) || stlr_builder_pixels(b, &still, px, 160, 90, 3) ||
+    if (stlr_builder_threads(b, 2) || stlr_builder_scene(b, 0, 1) || stlr_builder_pixels(b, &still, px, 160, 90, 3) ||
         stlr_builder_scene(b, 1, 2) || stlr_builder_pixels(b, &zoom, px, 160, 90, 3) ||
         stlr_builder_chapter(b, 1, "Zoom")) {
         fprintf(stderr, "build failed: %s\n", stlr_builder_error(b));

@@ -8,10 +8,10 @@ STLR fits videos made of **still pictures that stay on screen for a while, come 
 |---|---|
 | Explainers that zoom and pan over diagrams | One picture serves many moving shots. The largest gain measured: 8 times smaller as a whole file. |
 | Recorded lectures and narrated slides | Slides come back often, and small text stays exact. Pictures 5.8 times smaller. |
-| Software tutorials | The same screens come back, and small interface text stays exact. Pictures 5.5 times smaller. |
+| Software tutorials | The same screens come back, and small interface text stays exact. Pictures 5.4 times smaller. |
 | Storyboards, animatics, motion comics | Panels with slow camera moves. Pictures about 2 times smaller in the demo. |
 | Video podcasts and audiograms | A few cards for a long time, so the pictures cost almost nothing next to the audio. |
-| Product and social videos made from images | Fast cuts between a few product shots. Pictures 1.8 times smaller in the demo. |
+| Product and social videos made from images | Fast cuts between a few product shots. Pictures 1.7 times smaller in the demo. |
 | Videos made by software (templates, scripts, AI tools) | The tool already has the pictures and the timing, so it can write STLR directly instead of rendering every frame. |
 | Slow or costly connections, offline learning | Smaller files: each picture is in the file once, however often it appears. |
 | Storing a video library | Keep the STLR files and export an MP4 only when a platform needs one. The five benchmark videos take half the space of tuned MP4s. |
@@ -35,7 +35,7 @@ The figures come from [Benchmarks](BENCHMARKS.md); points without a figure follo
 
 - **Smaller files, less data.** Pictures take 1.6 to 31 times less space than in a tuned MP4, so a viewer downloads less. A picture shown many times is downloaded once: the web player keeps up to 64 MB of the pictures it has read.
 - **Text stays sharp.** Slides, screenshots and diagrams come out pixel for pixel the same as the source, so small text reads well on a phone. The MP4s lose some detail instead (41 to 44 dB against the source).
-- **Faster to make.** Building the file took 7 to 87 times less time than exporting the MP4, because no frame is encoded.
+- **Faster to make.** Building the file took about a second or less, against 26 seconds to over 2 minutes to export the MP4, because no frame is encoded.
 - **Faster seeking.** Any moment can be drawn on its own, with no decoding from an earlier keyframe. In the web player, seeks took 11 to 96 ms against 210 to 244 ms for the MP4.
 - **Less work while playing.** Between changes the player draws nothing new. The web player used 11 to 27% of one CPU core against 20 to 30% for the MP4. Battery use has not been measured.
 - **Shows its first frame before it has all downloaded.** A player fetches only the parts it needs (sound still waits for the whole audio track, see below): opening a 118 MB file over HTTP read 8% of it.

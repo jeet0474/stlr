@@ -512,15 +512,15 @@ impl Renderer {
             budget: bytes,
             previous: None,
             last: None,
-            threads: std::thread::available_parallelism().map_or(1, |n| n.get()),
+            threads: crate::default_threads(),
             stats: RenderStats::default(),
         }
     }
 
-    /// Threads used to resize pictures within one frame (default: all cores). Set 1 when rendering several frames
-    /// at once on separate threads.
+    /// Threads used to resize pictures within one frame (0 = [`default_threads`](crate::default_threads), half the
+    /// cores). Set 1 when rendering several frames at once on separate threads.
     pub fn set_threads(&mut self, n: usize) {
-        self.threads = n.max(1);
+        self.threads = if n == 0 { crate::default_threads() } else { n };
     }
 
     /// Pictures decoded and resized so far.

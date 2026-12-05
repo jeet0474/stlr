@@ -25,6 +25,12 @@ pub use render::{
     MAX_PICTURE_BYTES, MAX_PICTURE_SIDE,
 };
 
+/// Threads used when none are asked for: half the cores, at least 1, so a build, export or render leaves room
+/// for other work. Every `threads` setting in STLR uses this for 0.
+pub fn default_threads() -> usize {
+    std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).max(1))
+}
+
 /// Timeline features this decoder can draw.
 pub const SUPPORTED: &[&str] = &["anim"];
 

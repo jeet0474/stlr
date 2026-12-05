@@ -107,10 +107,12 @@ def load_library(path=None):
         "stlr_next_change": ([D, C.c_double, C.POINTER(C.c_double)], C.c_int),
         "stlr_runs": ([D, C.POINTER(_Run), C.c_size_t, C.POINTER(C.c_size_t)], C.c_int),
         "stlr_render": ([D, C.c_double, C.c_void_p, C.c_size_t], C.c_int),
+        "stlr_render_threads": ([D, C.c_uint32], C.c_int),
         "stlr_builder_new": ([C.c_uint32, C.c_uint32, C.c_double, C.c_uint32], D),
         "stlr_builder_free": ([D], None),
         "stlr_builder_error": ([D], C.c_char_p),
         "stlr_builder_background": ([D, C.c_uint32], C.c_int),
+        "stlr_builder_threads": ([D, C.c_uint32], C.c_int),
         "stlr_builder_scene": ([D, C.c_double, C.c_double], C.c_int),
         "stlr_builder_picture": ([D, C.POINTER(_Layer), C.c_char_p, C.c_size_t], C.c_int),
         "stlr_builder_pixels": ([D, C.POINTER(_Layer), C.c_char_p, C.c_uint32, C.c_uint32, C.c_uint32], C.c_int),
@@ -120,13 +122,14 @@ def load_library(path=None):
         "stlr_builder_chapter": ([D, C.c_double, C.c_char_p], C.c_int),
         "stlr_builder_finish": ([D, C.POINTER(C.c_void_p), C.POINTER(C.c_size_t)], C.c_int),
         "stlr_bytes_free": ([C.c_void_p, C.c_size_t], None),
-        "stlr_build_project": ([C.c_char_p, C.c_char_p, C.c_char_p, C.c_size_t], C.c_int),
+        "stlr_build_project_ex": ([C.c_char_p, C.c_char_p, C.c_uint32, C.c_char_p, C.c_size_t], C.c_int),
     }
+    lib.stlr_api_version.restype = C.c_uint32
+    if lib.stlr_api_version() < 4:   # versions only add functions; 4 added the thread counts
+        raise OSError(f"stlr library too old (API {lib.stlr_api_version()}, need 4 or newer)")
     for name, (args, res) in sig.items():
         f = getattr(lib, name)
         f.argtypes, f.restype = args, res
-    if lib.stlr_api_version() < 3:   # versions only add functions; 3 added the encoder
-        raise OSError(f"stlr library too old (API {lib.stlr_api_version()}, need 3 or newer)")
     _lib = lib
     return lib
 
@@ -138,8 +141,9 @@ def _s(b):
 class Decoder:
     """An open .stlr file (L1 bytes and L2 draw lists)."""
 
-    def __init__(self, path=None, data=None, lib=None, limits=None):
-        """limits: optional dict with max_timeline_bytes, max_entries, cache_bytes (missing or 0 = default)."""
+    def __init__(self, path=None, data=None, lib=None, limits=None, threads=0):
+        """limits: optional dict with max_timeline_bytes, max_entries, cache_bytes (missing or 0 = default).
+        threads: threads `render` uses to resize pictures (0 = half the cores)."""
         self._lib = load_library(lib)
         if data is None:
             data = Path(path).read_bytes()
@@ -152,6 +156,8 @@ class Decoder:
         self._d = self._lib.stlr_open_memory_ex(self._buf, len(self._buf), C.byref(lim), C.byref(err))
         if not self._d:
             raise StlrError(err.value, _s(self._lib.stlr_error_string(err.value)))
+        if threads:
+            self._check(self._lib.stlr_render_threads(self._d, threads))
         info = _Info()
         self._check(self._lib.stlr_get_info(self._d, C.byref(info)))
         self.info = {k: getattr(info, k) for k, _ in _Info._fields_}
@@ -262,11 +268,14 @@ class Builder:
     """Makes an .stlr file: scenes of picture and rectangle layers, plus tracks and chapters (docs/USAGE.md).
     Layers go into the scene started last. The same picture used many times is stored once."""
 
-    def __init__(self, width, height, fps=30.0, tier=1, bg=None, lib=None):
+    def __init__(self, width, height, fps=30.0, tier=1, bg=None, lib=None, threads=0):
+        """threads: threads used to encode the pictures (0 = half the cores)."""
         self._lib = load_library(lib)
         self._b = self._lib.stlr_builder_new(width, height, fps, tier)
         if not self._b:
             raise ValueError("invalid size, fps or tier")
+        if threads:
+            self._check(self._lib.stlr_builder_threads(self._b, threads))
         if bg is not None:
             self._check(self._lib.stlr_builder_background(self._b, _color(bg)))
 
@@ -317,7 +326,7 @@ class Builder:
         self._check(self._lib.stlr_builder_chapter(self._b, t, title.encode()))
 
     def to_bytes(self):
-        """Encode the pictures (on all cores) and return the file. The builder cannot be used afterwards."""
+        """Encode the pictures and return the file. The builder cannot be used afterwards."""
         data, n = C.c_void_p(), C.c_size_t()
         self._check(self._lib.stlr_builder_finish(self._b, C.byref(data), C.byref(n)))
         try:
@@ -344,10 +353,10 @@ class Builder:
         self.close()
 
 
-def build_project(project, out, lib=None):
-    """Build `out` from a project file (docs/PROJECT.md), like `stlr build`."""
+def build_project(project, out, lib=None, threads=0):
+    """Build `out` from a project file (docs/PROJECT.md), like `stlr build`; threads 0 = half the cores."""
     lib = load_library(lib)
     err = C.create_string_buffer(1024)
-    code = lib.stlr_build_project(str(project).encode(), str(out).encode(), err, len(err))
+    code = lib.stlr_build_project_ex(str(project).encode(), str(out).encode(), threads, err, len(err))
     if code:
         raise StlrError(code, err.value.decode("utf-8", "replace"))

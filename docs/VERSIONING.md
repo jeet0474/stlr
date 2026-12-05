@@ -39,7 +39,7 @@ All packages share one version: the Rust crates, the C library and the `stlr` co
 | Number | Where | Raised when |
 |---|---|---|
 | File format version (now 2) | Byte 4 of every `.stlr` file ([SPEC.md](../SPEC.md)) | The file layout changes incompatibly. New optional features use `req` in the timeline instead. |
-| C API number (now 3) | `STLR_API_VERSION`, `stlr_api_version()` | Functions or structs are added. Existing ones never change; a host checks `>= N`. |
+| C API number (now 4) | `STLR_API_VERSION`, `stlr_api_version()` | Functions or structs are added. Existing ones never change; a host checks `>= N`. |
 
 A package release that raises either number says so in its changelog entry.
 

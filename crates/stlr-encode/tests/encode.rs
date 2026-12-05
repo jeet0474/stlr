@@ -264,6 +264,16 @@ fn project_json_builds_a_file() {
         .unwrap()
         .write_file(&out)
         .unwrap();
+    let one = dir.join("out/one.stlr");
+    stlr_encode::project::load_with_threads(dir.join("p.json"), 1)
+        .unwrap()
+        .write_file(&one)
+        .unwrap();
+    assert_eq!(
+        std::fs::read(&one).unwrap(),
+        std::fs::read(&out).unwrap(),
+        "one thread and all cores give the same file"
+    );
     let d = Decoder::open(std::fs::File::open(&out).unwrap()).unwrap();
     let t = d.timeline();
     assert_eq!(

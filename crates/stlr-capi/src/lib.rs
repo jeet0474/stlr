@@ -211,7 +211,7 @@ fn open_ex(src: Src, l: StlrLimits, err: *mut c_int) -> *mut StlrDecoder {
 
 #[no_mangle]
 pub extern "C" fn stlr_api_version() -> u32 {
-    3
+    4
 }
 
 #[no_mangle]
@@ -518,6 +518,16 @@ pub unsafe extern "C" fn stlr_runs(d: *const StlrDecoder, runs: *mut StlrRun, ca
                 count: r.count,
             };
         }
+        STLR_OK
+    })
+}
+
+/// Threads `stlr_render` uses to resize pictures (0 = half the cores, the default). API version 4.
+#[no_mangle]
+pub unsafe extern "C" fn stlr_render_threads(d: *mut StlrDecoder, threads: u32) -> c_int {
+    let Some(d) = d.as_ref() else { return STLR_ERR_ARGUMENT };
+    guard(|| {
+        d.renderer.borrow_mut().set_threads(threads as usize);
         STLR_OK
     })
 }

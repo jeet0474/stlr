@@ -168,7 +168,7 @@ pub struct Builder {
     pub meta: serde_json::Map<String, serde_json::Value>,
     /// Perceptual dedup (same picture saved as PNG and as JPEG is stored once). On by default.
     pub near_dup: bool,
-    /// Threads used to encode pictures in `write`; 0 = all cores.
+    /// Threads used to read and encode pictures; 0 = [`stlr_decode::default_threads`] (half the cores).
     pub threads: usize,
     /// Print what each step costs to stderr (on when the `STLR_VERBOSE` environment variable is set).
     pub verbose: bool,
@@ -262,7 +262,7 @@ impl Builder {
 
     fn threads(&self) -> usize {
         match self.threads {
-            0 => std::thread::available_parallelism().map_or(4, |n| n.get()),
+            0 => stlr_decode::default_threads(),
             n => n,
         }
     }

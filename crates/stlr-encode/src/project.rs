@@ -120,13 +120,19 @@ pub fn kind_for(mime: &str) -> &'static str {
     }
 }
 
-/// Read a project file into a ready-to-write [`Builder`].
+/// Read a project file into a ready-to-write [`Builder`], on the default number of threads (half the cores).
 pub fn load(path: impl AsRef<Path>) -> Result<Builder> {
+    load_with_threads(path, 0)
+}
+
+/// Like [`load`], on `threads` threads (0 = half the cores) for reading the pictures now and encoding them in `write`.
+pub fn load_with_threads(path: impl AsRef<Path>, threads: usize) -> Result<Builder> {
     let path = path.as_ref();
     let text = std::fs::read(path).map_err(|e| Error::Project(format!("{}: {e}", path.display())))?;
     let p: Project = serde_json::from_slice(&text).map_err(|e| Error::Project(format!("{}: {e}", path.display())))?;
     let dir = path.parent().unwrap_or(Path::new(""));
     let mut b = Builder::new(p.canvas, p.fps, p.tier);
+    b.threads = threads;
     if let Some(bg) = p.bg {
         b.bg = bg;
     }

@@ -30,13 +30,28 @@ The encoder uses libwebp and mozjpeg, which cargo compiles from source, so a C c
 ```sh
 stlr build  project.json video.stlr       # make a file (format: PROJECT.md)
 stlr build  project.json video.stlr -v    # the same, logging what each picture costs
+stlr build  project.json video.stlr --threads 3   # use 3 cores (default: half of them)
 stlr info   video.stlr                    # what the file contains
 stlr frame  video.stlr 12.5 frame.png     # one finished frame as PNG
 stlr to-mp4 video.stlr video.mp4          # H.264 MP4, CRF 23, 30 fps grid
 stlr to-mp4 video.stlr video.mp4 --vfr    # variable frame rate: smallest MP4 for still-heavy video
+stlr to-mp4 video.stlr small.mp4 --preset slow --scale 1280x720   # slower export, smaller file, 720p
+stlr to-mp4 video.stlr part.mp4 --from 60 --to 90                 # only 1:00 to 1:30
 ```
 
-`to-mp4` draws each different frame once, on all CPU cores, and copies the audio into the MP4 unchanged. Subtitle tracks become MP4 text tracks. Each track keeps its language, title and default flag. Options: `--crf N`, `--vfr`, `--profile high|main|baseline` (H.264 profile, default `high`), `--threads N`, `--ffmpeg PATH`. The H.264 level follows from the size and frame rate (4.0 for 1080p30, 5.1 for 4K30). Android lists only Baseline and Main as required decoders, so use `--profile main` for the widest playback on older phones.
+Everything that works on several cores uses half of them unless told otherwise (at least 1), so a build or export leaves room for other work. `--threads N` sets the number: lower when several jobs run side by side, higher (up to the number of cores) for one job on an idle machine. STLR files and frames are the same with any thread count. The MP4 from `to-mp4` is not: x264 compresses a little less well the more threads it splits the work over, so fewer threads give a smaller MP4 at the same quality (a 12-second clip: 1.35 MB on 8 threads, 1.55 MB on 16, both 41.4 dB).
+
+`to-mp4` draws each different frame once, with x264 on the same number of threads, and copies the audio into the MP4 unchanged. Subtitle tracks become MP4 text tracks. Each track keeps its language, title and default flag. Options:
+
+- `--crf N`: quality, default 23. Lower is better and bigger.
+- `--vfr`: drop repeated frames.
+- `--profile high|main|baseline`: H.264 profile, default `high`.
+- `--preset NAME`: x264 speed against size, default `medium`. `slow` and `slower` make a smaller file at the same CRF and take longer; `fast` and `faster` the other way. On the 3.3-minute explainer from the benchmarks, `slow` made the video 8% smaller (16.4 against 17.9 MB) and took 14% longer (90 against 79 s).
+- `--scale WxH`: output size in even numbers, like `1280x720` (Lanczos). Without it the MP4 has the video's own size.
+- `--from S`, `--to S`: export only that part, in seconds. Only those frames are drawn, and audio and subtitles are cut to match.
+- `--threads N`, `--ffmpeg PATH`.
+
+The H.264 level follows from the size and frame rate (4.0 for 1080p30, 5.1 for 4K30). Android lists only Baseline and Main as required decoders, so use `--profile main` for the widest playback on older phones.
 
 ## Rust
 
@@ -74,7 +89,7 @@ let next = d.next_change(12.5);                     // redraw only then
 let rgb = Renderer::new().render(&mut d, 12.5)?;    // width * height * 3 bytes
 ```
 
-A `Renderer` uses all CPU cores for each frame. If you render several frames at once on your own threads, call `set_threads(1)` on each renderer. Asking again for an unchanged frame returns it from the renderer's cache.
+A `Renderer` resizes pictures on half the cores (`stlr_decode::default_threads()`); `set_threads(n)` changes it. If you render several frames at once on your own threads, call `set_threads(1)` on each renderer. Asking again for an unchanged frame returns it from the renderer's cache.
 
 Build without L3 (no image decoders) with `default-features = false` on `stlr-decode`.
 
@@ -104,10 +119,11 @@ stlr_render(d, 12.5, rgba, info.canvas_w * 4);             /* L3 */
 stlr_close(d);
 ```
 
-Making a file (API version 3):
+Making a file (API version 3; thread counts need version 4):
 
 ```c
 stlr_builder *b = stlr_builder_new(1920, 1080, 30, 1);    /* width, height, fps, tier */
+stlr_builder_threads(b, 3);                               /* optional: at most 3 cores (0 = all, the default) */
 stlr_layer still = {0};                                   /* zero fields = not used */
 still.w = 1920; still.h = 1080;
 stlr_builder_scene(b, 0, 5);
@@ -127,6 +143,7 @@ stlr_builder_free(b);
 
 char msg[256];                                            /* or build straight from a project file */
 if (stlr_build_project("project.json", "out.stlr", msg, sizeof msg)) puts(msg);
+/* stlr_build_project_ex("project.json", "out.stlr", 3, msg, sizeof msg) does the same on at most 3 cores */
 ```
 
 Link with `-lstlr`. A complete example is [`crates/stlr-capi/tests/c/smoke.c`](../crates/stlr-capi/tests/c/smoke.c).

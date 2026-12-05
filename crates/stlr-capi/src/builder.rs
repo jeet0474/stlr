@@ -130,6 +130,19 @@ pub unsafe extern "C" fn stlr_builder_background(b: *mut StlrBuilder, rgb: u32) 
     })
 }
 
+/// Threads used to read and encode the pictures (0 = half the cores, the default). API version 4.
+#[no_mangle]
+pub unsafe extern "C" fn stlr_builder_threads(b: *mut StlrBuilder, threads: u32) -> c_int {
+    let Some(sb) = b.as_mut() else { return STLR_ERR_ARGUMENT };
+    guard(|| match sb.b.as_mut() {
+        Some(b) => {
+            b.threads = threads as usize;
+            STLR_OK
+        }
+        None => sb.fail(STLR_ERR_ARGUMENT, "the builder is finished"),
+    })
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn stlr_builder_scene(b: *mut StlrBuilder, t0: f64, t1: f64) -> c_int {
     let Some(sb) = b.as_mut() else { return STLR_ERR_ARGUMENT };
@@ -314,13 +327,25 @@ pub unsafe extern "C" fn stlr_build_project(
     err: *mut c_char,
     err_len: usize,
 ) -> c_int {
+    stlr_build_project_ex(project_path, out_path, 0, err, err_len)
+}
+
+/// [`stlr_build_project`] on `threads` threads (0 = half the cores), as `stlr build --threads`. API version 4.
+#[no_mangle]
+pub unsafe extern "C" fn stlr_build_project_ex(
+    project_path: *const c_char,
+    out_path: *const c_char,
+    threads: u32,
+    err: *mut c_char,
+    err_len: usize,
+) -> c_int {
     let (Some(p), Some(o)) = (text(project_path), text(out_path)) else {
         return STLR_ERR_ARGUMENT;
     };
     let mut code = STLR_OK;
     let mut msg = String::new();
     let r = guard(|| {
-        match project::load(&p).and_then(|b| b.write_file(&o)) {
+        match project::load_with_threads(&p, threads as usize).and_then(|b| b.write_file(&o)) {
             Ok(_) => {}
             Err(e) => {
                 code = if matches!(e, stlr_encode::Error::Io(_)) {
