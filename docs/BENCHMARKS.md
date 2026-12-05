@@ -120,7 +120,7 @@ That gives two bounds, and a real video sits between them:
 | Video podcast | 1.1× | about 1.0× (measured at 30 min) | (not worked out) | (not worked out) |
 | Photo slideshow, each photo once | 1.9× | (does not apply) | 568 MB | 1,136 MB |
 
-The "saved" columns use the smaller bound, where new pictures keep coming.
+The "saved" columns use the smaller bound, where new pictures keep coming. The right chart has both axes on a log scale, so a straight line means the same MB saved every minute. Each kind saves its own fixed amount per minute (5.3 MB for the explainer, 0.29 MB for the lecture), so the lines are parallel.
 
 What this means:
 
